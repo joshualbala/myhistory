@@ -1,0 +1,338 @@
+@import "tailwindcss";
+
+/* Registered so that panel color changes can cross-fade. */
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3e63dd;
+}
+/* Background behind white text: the main color, a little deeper for Dad's orange. */
+@property --accent-solid {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3e63dd;
+}
+@property --accent-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e1e9ff;
+}
+@property --accent-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2c4bb8;
+}
+
+@theme {
+  /* Base */
+  --color-cream: #fff8ef;
+  --color-paper: #fffdf8;
+  --color-ink: #3b2f2f;
+  --color-ink-soft: #6e5b55;
+  --color-line: #eadfce;
+
+  /* Panel colors: main, light tint, and a darker "ink" shade for readable text */
+  --color-mom: #e5484d;
+  --color-mom-tint: #ffe5e5;
+  --color-mom-ink: #b4232a;
+  --color-dad: #f76b15;
+  --color-dad-tint: #ffebd9;
+  --color-dad-ink: #a84a0a;
+  --color-me: #3e63dd;
+  --color-me-tint: #e1e9ff;
+  --color-me-ink: #2c4bb8;
+
+  --radius-card: 20px;
+  --radius-sticker: 24px;
+  --shadow-sticker: 0 1px 0 rgb(59 47 47 / 0.05), 0 12px 32px -14px rgb(59 47 47 / 0.3);
+  --shadow-soft: 0 6px 20px -10px rgb(59 47 47 / 0.25);
+}
+
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-tint: var(--accent-tint);
+  --color-accent-ink: var(--accent-ink);
+  --font-sans: var(--font-nunito), ui-rounded, system-ui, sans-serif;
+  --font-hand: var(--font-caveat), "Comic Sans MS", cursive;
+  --font-serif: var(--font-lora), Georgia, serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  /* Watercolor washes on cream paper (pre-rendered by scripts/assets/watercolor.mjs) */
+  background: var(--color-cream) url("/textures/watercolor.webp") center / cover no-repeat fixed;
+  color: var(--color-ink);
+}
+
+.accent-transition {
+  transition:
+    --accent 300ms ease,
+    --accent-solid 300ms ease,
+    --accent-tint 300ms ease,
+    --accent-ink 300ms ease;
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 3px solid var(--accent, #3e63dd);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* Paper texture for cards */
+.paper {
+  background-color: var(--color-paper);
+  background-image: radial-gradient(rgb(59 47 47 / 0.035) 1px, transparent 1px);
+  background-size: 6px 6px;
+}
+
+/* Globe markers (plain DOM elements created for react-globe.gl) */
+.pin-marker {
+  position: relative;
+  width: 0;
+  height: 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.pin-marker__dot {
+  position: absolute;
+  left: -15px;
+  top: -38px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  background: var(--pin-color);
+  border: 3px solid #fff;
+  box-shadow: 0 4px 10px -2px rgb(59 47 47 / 0.45);
+  overflow: hidden;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+  animation: pin-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.pin-marker__dot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: rotate(45deg) scale(1.42);
+  display: block;
+}
+.pin-marker:hover .pin-marker__dot,
+.pin-marker:focus-visible .pin-marker__dot,
+.pin-marker[data-active="true"] .pin-marker__dot {
+  transform: rotate(-45deg) scale(1.22);
+  box-shadow: 0 6px 14px -2px rgb(59 47 47 / 0.55);
+}
+.pin-marker[data-active="true"] .pin-marker__dot {
+  border-color: #fff8ef;
+  outline: 3px solid var(--pin-color);
+}
+.pin-marker__tip {
+  position: absolute;
+  left: 50%;
+  bottom: 46px;
+  transform: translateX(-50%) translateY(4px);
+  white-space: nowrap;
+  background: #fffdf8;
+  color: #3b2f2f;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px -8px rgb(59 47 47 / 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.pin-marker__tip small {
+  display: block;
+  font-weight: 600;
+  color: #6e5b55;
+}
+.pin-marker:hover .pin-marker__tip,
+.pin-marker:focus-visible .pin-marker__tip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+.pin-marker[data-dragging="true"] {
+  cursor: grabbing;
+}
+.pin-marker[data-draggable="true"] {
+  cursor: grab;
+}
+@keyframes pin-pop {
+  0% {
+    transform: rotate(-45deg) scale(0);
+  }
+  100% {
+    transform: rotate(-45deg) scale(1);
+  }
+}
+
+/* Diary paper */
+.diary-page {
+  background-color: #fffaf0;
+  background-image:
+    linear-gradient(to right, transparent 46px, rgb(229 72 77 / 0.18) 46px, rgb(229 72 77 / 0.18) 47px, transparent 47px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 27px, rgb(62 99 221 / 0.12) 27px, rgb(62 99 221 / 0.12) 28px);
+  background-position: 0 0, 0 52px;
+  color: #3b2f2f;
+  box-shadow: inset 0 0 30px rgb(160 120 60 / 0.08);
+}
+.diary-page--left {
+  box-shadow: inset -18px 0 30px -18px rgb(90 60 20 / 0.22);
+}
+.diary-page--right {
+  box-shadow: inset 18px 0 30px -18px rgb(90 60 20 / 0.22);
+}
+.diary-text {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 28px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.diary-text > p {
+  margin: 0 0 28px 0;
+}
+.diary-text > p:last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin-marker__dot {
+    animation: none;
+    transition: none;
+  }
+  .accent-transition {
+    transition: none;
+  }
+}
+
+/* Diary entry heading: heights are multiples of the 28px line so text stays on the lines */
+.diary-entry-head {
+  margin: 0 0 28px 0;
+}
+.diary-entry-title {
+  font-family: var(--font-hand);
+  font-size: 40px;
+  line-height: 56px;
+  font-weight: 700;
+  margin: 0;
+  white-space: normal;
+}
+.diary-entry-date {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 28px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-mom-ink);
+  margin: 0;
+}
+
+/* Diary book */
+.diary-book .diary-page {
+  position: relative;
+  overflow: hidden;
+}
+.diary-cover {
+  background: linear-gradient(135deg, #e5484d 0%, #c93a3f 100%);
+  box-shadow: inset 0 0 0 10px rgb(255 255 255 / 0.12), inset 0 0 60px rgb(0 0 0 / 0.18);
+  border-radius: 6px 18px 18px 6px;
+  overflow: hidden;
+}
+.diary-cover__inner {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  text-align: center;
+  background-image: radial-gradient(rgb(255 255 255 / 0.12) 2px, transparent 2px);
+  background-size: 22px 22px;
+}
+.diary-cover__label {
+  background: #fffaf0;
+  color: #3b2f2f;
+  border-radius: 18px;
+  padding: 18px 26px;
+  box-shadow: 0 10px 24px -10px rgb(0 0 0 / 0.45);
+  transform: rotate(-2deg);
+  max-width: 90%;
+}
+.diary-page-number {
+  position: absolute;
+  bottom: 14px;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  color: #6e5b55;
+}
+.diary-page-number--left {
+  left: 52px;
+}
+.diary-page-number--right {
+  right: 52px;
+}
+.diary-tool {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 2px 8px -3px rgb(59 47 47 / 0.35);
+}
+.diary-tool:hover {
+  background: #fff;
+}
+
+/* Diary: clickable folded corners that turn the page */
+.page-corner {
+  position: absolute;
+  bottom: 0;
+  z-index: 60;
+  width: 64px;
+  height: 64px;
+  cursor: pointer;
+  border-radius: 0;
+}
+.page-corner::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  transition: width 160ms ease, height 160ms ease;
+  filter: drop-shadow(0 -2px 3px rgb(90 60 20 / 0.25));
+}
+.page-corner--right {
+  right: 0;
+}
+.page-corner--right::after {
+  right: 0;
+  background: linear-gradient(315deg, transparent 0 50%, #efe2c8 50% 100%);
+  border-top-left-radius: 6px;
+}
+.page-corner--left {
+  left: 0;
+}
+.page-corner--left::after {
+  left: 0;
+  background: linear-gradient(45deg, transparent 0 50%, #efe2c8 50% 100%);
+  border-top-right-radius: 6px;
+}
+.page-corner:hover::after,
+.page-corner:focus-visible::after {
+  width: 46px;
+  height: 46px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-corner::after {
+    transition: none;
+  }
+}
