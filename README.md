@@ -5,7 +5,7 @@ A private, password-protected site that tells my family's migration story:
 - **Globe** (`/globe`): a map that is a 3D globe when zoomed out and a street map when zoomed in, with pins for Mom, Dad and Me, a date-ordered timeline, and **Play story**, which flies from pin to pin.
 - **Diary** (`/diary`): my writing as a page-flip book with paper sounds.
 
-There is one **editor** (username and password), who can add, edit and delete everything. There is one **viewer** (the teacher), who uses a shared password and can only look. Every page, photo and API route needs a login.
+There is one **editor** (with their own password), who can add, edit and delete everything. There is one **viewer** (the teacher), who uses a shared password and can only look. Every page, photo and API route needs a login.
 
 Stack: Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Framer Motion · MapLibre GL (globe projection) with OpenFreeMap tiles · Drizzle ORM + Neon Postgres · Vercel Blob (private store) · jose · bcryptjs · react-pageflip · dnd-kit · howler.
 
@@ -29,7 +29,6 @@ Fill in `.env.local`:
 
 | Variable | What to put |
 | --- | --- |
-| `EDITOR_USERNAME` | Your editor login name |
 | `EDITOR_PASSWORD_HASH` | Output of `npm run hash-password` (see below) |
 | `VIEWER_PASSWORD_HASH` | Output of `npm run hash-password` for the teacher's password |
 | `SESSION_SECRET` | 32+ random characters: `openssl rand -base64 48` |
@@ -57,7 +56,7 @@ Run it twice: once for the editor password, once for the teacher's password.
 2. Push the repo, then in Vercel choose **Add New → Project** and import it. The framework preset is Next.js and the defaults are fine.
 3. **Database**: Project → Storage → **Create Database → Neon** (Marketplace) → connect it to the project. This adds `DATABASE_URL`.
 4. **Photos**: Project → Storage → **Create → Blob**, and choose **Private** access. This adds `BLOB_READ_WRITE_TOKEN`. The app reads photos with the server token and streams them through `/api/photos/[id]` only after checking the login. Raw Blob URLs never reach the browser.
-5. **Environment variables** (Settings → Environment Variables, for Production and Preview): `EDITOR_USERNAME`, `EDITOR_PASSWORD_HASH`, `VIEWER_PASSWORD_HASH`, `SESSION_SECRET`.
+5. **Environment variables** (Settings → Environment Variables, for Production and Preview): `EDITOR_PASSWORD_HASH`, `VIEWER_PASSWORD_HASH`, `SESSION_SECRET`.
 6. **Create the tables in Neon** once, from your computer:
    ```bash
    vercel link
@@ -70,7 +69,7 @@ Run it twice: once for the editor password, once for the teacher's password.
 
 ## 4. Using the site
 
-- **Sign in**: leave the username blank to use the teacher (viewer) password. Fill it in for the editor. Errors always say only "Wrong password", and 5 failed attempts from one IP lock it for 1 minute. Sessions last 7 days.
+- **Sign in**: there is one password box. The editor password signs in as the editor, and the teacher (viewer) password signs in read-only. Errors always say only "Wrong password", and 5 failed attempts from one IP lock it for 1 minute. Sessions last 7 days.
 - **Home**: the editor can change the title and intro with **Edit intro**.
 - **Globe**: pick Mom / Dad / Me (the link keeps the choice, e.g. `/globe?person=dad`). As the editor:
   - **Add pin**, then click the map, or **search a place** and pick a result. Zoom in first to place a pin on an exact street.

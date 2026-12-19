@@ -13,32 +13,27 @@ export async function POST(req: Request) {
   const ip = clientIp(req);
   if (isLocked(ip)) return Response.json({ error: "Wrong password" }, { status: 429 });
 
-  let body: { username?: unknown; password?: unknown };
+  let body: { password?: unknown };
   try {
     body = await req.json();
   } catch {
     return WRONG();
   }
-  const username = typeof body.username === "string" ? body.username.trim() : "";
   const password = typeof body.password === "string" ? body.password : "";
   if (!password || password.length > 200) {
     recordFailure(ip);
     return WRONG();
   }
 
-  let role: Role | null = null;
-  if (username) {
-    // Editor login: always run bcrypt, even when the username is wrong.
-    const expectedUser = process.env.EDITOR_USERNAME ?? "";
-    const hash = process.env.EDITOR_PASSWORD_HASH || getDummyHash();
-    const passwordOk = await bcrypt.compare(password, hash);
-    const userOk = expectedUser.length > 0 && username === expectedUser;
-    if (passwordOk && userOk && process.env.EDITOR_PASSWORD_HASH) role = "editor";
-  } else {
-    const hash = process.env.VIEWER_PASSWORD_HASH || getDummyHash();
-    const ok = await bcrypt.compare(password, hash);
-    if (ok && process.env.VIEWER_PASSWORD_HASH) role = "viewer";
-  }
+  // One password box: the editor password signs in as the editor, the viewer password as the viewer.
+  // Both hashes are always checked, so every attempt takes the same time.
+  const editorHash = process.env.EDITOR_PASSWORD_HASH;
+  const viewerHash = process.env.VIEWER_PASSWORD_HASH;
+  const [isEditor, isViewer] = await Promise.all([
+    bcrypt.compare(password, editorHash || getDummyHash()),
+    bcrypt.compare(password, viewerHash || getDummyHash()),
+  ]);
+  const role: Role | null = isEditor && editorHash ? "editor" : isViewer && viewerHash ? "viewer" : null;
 
   if (!role) {
     recordFailure(ip);

@@ -4,7 +4,6 @@ import { motion, useAnimationControls } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 
 export function LoginForm() {
-  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,7 +22,7 @@ export function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ password }),
       });
       if (res.ok) {
         // Full load so the server renders the signed-in layout with the new cookie.
@@ -57,19 +56,6 @@ export function LoginForm() {
       <h1 className="text-center font-hand text-5xl leading-tight">Welcome!</h1>
       <p className="mb-6 text-center text-ink-soft">Enter the password to see our story.</p>
 
-      <label htmlFor="username" className="mb-1 block text-sm font-bold">
-        Username <span className="font-semibold text-ink-soft">(only for the editor)</span>
-      </label>
-      <input
-        id="username"
-        name="username"
-        autoComplete="username"
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
-        className="mb-4 w-full rounded-2xl border-2 border-line bg-white px-4 py-3 outline-none focus:border-me"
-        placeholder="Leave blank if you are visiting"
-      />
-
       <label htmlFor="password" className="mb-1 block text-sm font-bold">
         Password
       </label>
@@ -79,6 +65,7 @@ export function LoginForm() {
         name="password"
         type="password"
         required
+        autoFocus
         autoComplete="current-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
