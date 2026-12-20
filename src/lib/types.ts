@@ -10,6 +10,12 @@ export type PinDTO = {
   year: number;
   month: number | null;
   day: number | null;
+  endYear: number | null;
+  endMonth: number | null;
+  endDay: number | null;
+  ongoing: boolean;
+  /** Place in the person's timeline (date order, adjusted by hand for overlaps). */
+  position: number;
   lat: number;
   lng: number;
   placeName: string | null;

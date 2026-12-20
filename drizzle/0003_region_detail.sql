@@ -1,0 +1,1 @@
+ALTER TYPE "public"."pin_detail" ADD VALUE 'region' BEFORE 'city';

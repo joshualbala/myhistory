@@ -57,14 +57,7 @@ Run it twice: once for the editor password, once for the teacher's password.
 3. **Database**: Project → Storage → **Create Database → Neon** (Marketplace) → connect it to the project. This adds `DATABASE_URL`.
 4. **Photos**: Project → Storage → **Create → Blob**, and choose **Private** access. This adds `BLOB_READ_WRITE_TOKEN`. The app reads photos with the server token and streams them through `/api/photos/[id]` only after checking the login. Raw Blob URLs never reach the browser.
 5. **Environment variables** (Settings → Environment Variables, for Production and Preview): `EDITOR_PASSWORD_HASH`, `VIEWER_PASSWORD_HASH`, `SESSION_SECRET`.
-6. **Create the tables in Neon** once, from your computer:
-   ```bash
-   vercel link
-   vercel env pull .env.production.local      # contains DATABASE_URL
-   DATABASE_URL="$(grep ^DATABASE_URL .env.production.local | cut -d= -f2- | tr -d '"')" npm run db:migrate
-   rm .env.production.local
-   ```
-   Run it again whenever a new file appears in `drizzle/`.
+6. **Tables**: nothing to do. Every Vercel build runs `npm run vercel-build`, which applies any new migrations in `drizzle/` to `DATABASE_URL` before building the site.
 7. Redeploy, open the site, sign in as the editor and add the real content.
 
 ## 4. Using the site
@@ -72,10 +65,11 @@ Run it twice: once for the editor password, once for the teacher's password.
 - **Sign in**: there is one password box. The editor password signs in as the editor, and the teacher (viewer) password signs in read-only. Errors always say only "Wrong password", and 5 failed attempts from one IP lock it for 1 minute. Sessions last 7 days.
 - **Home**: the editor can change the title and intro with **Edit intro**.
 - **Globe**: pick Mom / Dad / Me (the link keeps the choice, e.g. `/globe?person=dad`). As the editor:
-  - **Add pin**, then click the map, or **search a place** and pick a result. Zoom in first to place a pin on an exact street.
-  - Only the year is required. Month and day are optional.
-  - **How close should the map zoom?** Country, City, Neighborhood or Exact address. Clicking a pin, its timeline row, or reaching it in Play story zooms to that level. Search picks a sensible level for you.
-  - **Highlight an area** (optional): a circle of a chosen radius, or the place's real outline (a city, neighborhood or park) when the search result has one in OpenStreetMap. It shows as a soft shaded area in the person's color.
+  - **Add pin**, then click the map, or **search an address or place** and pick a result: a street address, neighborhood, city, state or country. Zoom in first to place a pin on an exact street by clicking. In the pin form, **Find a different place** looks up a new location for a pin.
+  - **When?** Only the year is required; month and day are optional. Choose **One date**, a **Date range** (from – to, each at any precision), or **Still going** (shown as "2015 – present"). The timeline and pin card show the range and how long it lasted.
+  - **How close should the map zoom?** Country, State / region, City, Neighborhood or Exact address. Clicking a pin, its timeline row, or reaching it in Play story zooms to that level. Search picks a sensible level for you.
+  - **Highlight an area** (optional): a circle of a chosen radius, or the place's real outline when the looked-up place has one in OpenStreetMap (a country, state, city, neighborhood or park). Looking up a broad place turns its outline on automatically. It shows as a soft shaded area in the person's color, and the map frames the whole area when the pin is opened.
+  - **Reorder** (top of the timeline): drag the handles, or focus one and use Space and the arrow keys. Only events whose dates could overlap can swap places (for example "1998" and "June 1998", or a 1990 – 2005 stay and something in 2001); anything clearly earlier stays earlier. New pins, and pins whose start date changes, are slotted in by date.
   - Photos: drag and drop or choose several (JPEG, PNG, WebP, HEIC; up to 10 MB each). They are made upright, resized to 2000 px in the browser, and get a small thumbnail. Drag thumbnails in the form to reorder them; the first is the cover.
   - **Move pins**: drag a pin. It saves when you let go.
   - Click a pin, then **Edit** or **Delete** on its card.
@@ -109,7 +103,7 @@ scripts/hash-password.ts      prints bcrypt hashes
 scripts/assets/               scripts that generated the background and audio
 ```
 
-Data model: `pins` (with extra `detail`, `area_kind`, `area_radius_m` and `area_geojson` columns for the zoom level and highlighted area), `photos` (with an extra `thumb_path` for the small thumbnail), `diary_entries`, `site_settings` (one row). Pins sort by year, then month, then day, then creation time; a missing month or day sorts first within its year.
+Data model: `pins` (with extra `end_year`, `end_month`, `end_day` and `ongoing` for date ranges, `position` for the timeline order, and `detail`, `area_kind`, `area_radius_m` and `area_geojson` for the zoom level and highlighted area), `photos` (with an extra `thumb_path` for the small thumbnail), `diary_entries`, `site_settings` (one row). Timelines follow `position`, which starts in date order (year, then month, then day; a missing month or day sorts first within its year) and can be adjusted by hand where dates overlap.
 
 ## 7. Assets, sources and licenses
 

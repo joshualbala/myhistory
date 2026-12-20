@@ -1,23 +1,25 @@
 /** Map helpers shared by the server (validation) and the browser (drawing). */
 
-export const DETAILS = ["country", "city", "neighborhood", "address"] as const;
+export const DETAILS = ["country", "region", "city", "neighborhood", "address"] as const;
 export type Detail = (typeof DETAILS)[number];
 
 export const DETAIL_LABEL: Record<Detail, string> = {
   country: "Country",
+  region: "State / region",
   city: "City",
   neighborhood: "Neighborhood",
   address: "Exact address",
 };
 
 /** Map zoom used when flying to a pin at each detail level. */
-export const DETAIL_ZOOM: Record<Detail, number> = { country: 4.6, city: 10.5, neighborhood: 13.6, address: 16.6 };
+export const DETAIL_ZOOM: Record<Detail, number> = { country: 4.4, region: 6.3, city: 10.5, neighborhood: 13.6, address: 16.6 };
 
 /** The detail level closest to what is on screen at a zoom (for pins placed by clicking). */
 export function detailForZoom(zoom: number): Detail {
   if (zoom >= 15) return "address";
   if (zoom >= 12) return "neighborhood";
-  if (zoom >= 7) return "city";
+  if (zoom >= 8) return "city";
+  if (zoom >= 5.3) return "region";
   return "country";
 }
 
@@ -30,7 +32,7 @@ export type AreaKind = (typeof AREA_KINDS)[number];
 export const RADIUS_CHOICES = [100, 200, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000, 250000];
 
 /** A circle that fits the view at each detail level. */
-export const DEFAULT_RADIUS: Record<Detail, number> = { country: 250000, city: 5000, neighborhood: 1000, address: 100 };
+export const DEFAULT_RADIUS: Record<Detail, number> = { country: 250000, region: 100000, city: 5000, neighborhood: 1000, address: 100 };
 
 export type Polygonal =
   | { type: "Polygon"; coordinates: number[][][] }
@@ -104,8 +106,45 @@ export function flightMs(a: { lat: number; lng: number } | null, b: { lat: numbe
 /** Guess a detail level from a Nominatim result type. */
 export function detailFromPlaceType(addresstype: string | undefined): Detail {
   const t = (addresstype ?? "").toLowerCase();
-  if (["country", "state", "region", "province", "continent"].includes(t)) return "country";
-  if (["city", "town", "village", "municipality", "county", "city_block"].includes(t)) return "city";
+  if (["country", "continent"].includes(t)) return "country";
+  if (["state", "region", "province", "state_district", "archipelago", "island"].includes(t)) return "region";
+  if (["county"].includes(t)) return "region";
+  if (["city", "town", "village", "municipality", "city_block"].includes(t)) return "city";
   if (["suburb", "neighbourhood", "quarter", "city_district", "borough", "hamlet", "district", "residential"].includes(t)) return "neighborhood";
   return "address";
+}
+
+export type Bounds = [west: number, south: number, east: number, north: number];
+
+/**
+ * The box to frame for a pin's highlighted area: a circle, or the largest piece of an
+ * outline (so a country's far-off islands do not zoom the map out to the whole world).
+ */
+export function areaBounds(a: {
+  lat: number;
+  lng: number;
+  areaKind: string;
+  areaRadiusM: number | null;
+  areaGeojson: Polygonal | null;
+}): Bounds | null {
+  let ring: number[][] | null = null;
+  if (a.areaKind === "circle" && a.areaRadiusM) ring = circleRing(a.lat, a.lng, a.areaRadiusM, 16);
+  else if (a.areaKind === "shape" && a.areaGeojson) {
+    const polys = a.areaGeojson.type === "Polygon" ? [a.areaGeojson.coordinates] : a.areaGeojson.coordinates;
+    let best = -1;
+    for (const p of polys) {
+      const r = p[0];
+      const xs = r.map((c) => c[0]);
+      const ys = r.map((c) => c[1]);
+      const size = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+      if (size > best) {
+        best = size;
+        ring = r;
+      }
+    }
+  }
+  if (!ring?.length) return null;
+  const xs = ring.map((c) => c[0]);
+  const ys = ring.map((c) => c[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }

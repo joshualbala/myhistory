@@ -15,6 +15,20 @@
       "when": 1797647033423,
       "tag": "0001_map_detail_and_areas",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797727811785,
+      "tag": "0002_time_ranges_and_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797727912202,
+      "tag": "0003_region_detail",
+      "breakpoints": true
     }
   ]
 }

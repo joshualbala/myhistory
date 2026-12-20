@@ -3,20 +3,48 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 import { api } from "@/lib/client/api";
-import type { Detail, Polygonal } from "@/lib/geo";
+import { DETAIL_LABEL, type Detail, type Polygonal } from "@/lib/geo";
 import { SearchIcon } from "../ui/Icons";
 
-export type Place = { name: string; label: string; lat: number; lng: number; detail: Detail; outline: Polygonal | null };
+/** A place search result (see /api/geocode). */
+export type Place = {
+  name: string;
+  label: string;
+  lat: number;
+  lng: number;
+  detail: Detail;
+  osm: string | null;
+  extent: number;
+};
 
-/** Search a place (on submit only, per Nominatim's rules) and pick a result. */
-export function PlaceSearch({ onPick }: { onPick: (p: Place) => void }) {
+/** The outline of a picked place, or null when it is only a point. */
+export async function loadOutline(p: Place): Promise<Polygonal | null> {
+  if (!p.osm) return null;
+  const { outline } = await api<{ outline: Polygonal | null }>(
+    `/api/geocode/outline?osm=${encodeURIComponent(p.osm)}&extent=${p.extent}`,
+  );
+  return outline;
+}
+
+/**
+ * Search a street address, neighborhood, city, state or country (only when asked,
+ * per Nominatim's rules) and pick a result. Not a <form>, so it can sit inside one.
+ */
+export function PlaceSearch({
+  onPick,
+  className = "w-80",
+  label = "Search a place to add a pin",
+}: {
+  onPick: (p: Place) => void;
+  className?: string;
+  label?: string;
+}) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Place[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function search(e: React.FormEvent) {
-    e.preventDefault();
+  async function search() {
     if (q.trim().length < 2) return;
     setBusy(true);
     setError("");
@@ -32,21 +60,27 @@ export function PlaceSearch({ onPick }: { onPick: (p: Place) => void }) {
   }
 
   return (
-    <div className="relative w-80">
-      <form onSubmit={search} role="search" className="flex items-center gap-1 rounded-full bg-paper p-1 pl-4 shadow-sticker">
+    <div className={`relative ${className}`}>
+      <div role="search" className="flex items-center gap-1 rounded-full bg-paper p-1 pl-4 shadow-sticker">
         <SearchIcon size={18} className="shrink-0 text-ink-soft" />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && setResults(null)}
-          placeholder="Search a place…"
-          aria-label="Search a place to add a pin"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setResults(null);
+            if (e.key === "Enter") {
+              e.preventDefault();
+              search();
+            }
+          }}
+          placeholder="Search an address or place…"
+          aria-label={label}
           className="min-w-0 flex-1 bg-transparent px-1 py-1.5 outline-none"
         />
-        <button type="submit" disabled={busy} className="rounded-full bg-ink px-3.5 py-1.5 text-sm font-extrabold text-cream disabled:opacity-60">
+        <button type="button" onClick={search} disabled={busy} className="rounded-full bg-ink px-3.5 py-1.5 text-sm font-extrabold text-cream disabled:opacity-60">
           {busy ? "…" : "Find"}
         </button>
-      </form>
+      </div>
       <AnimatePresence>
         {(results || error) && (
           <motion.div
@@ -70,7 +104,8 @@ export function PlaceSearch({ onPick }: { onPick: (p: Place) => void }) {
                       }}
                       className="w-full px-4 py-2.5 text-left text-sm hover:bg-accent-tint"
                     >
-                      {r.name}
+                      <span className="block">{r.name}</span>
+                      <span className="text-xs font-bold text-ink-soft">{DETAIL_LABEL[r.detail]}</span>
                     </button>
                   </li>
                 ))}

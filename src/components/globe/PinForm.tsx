@@ -20,7 +20,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client/api";
 import { checkPhotoFile, preparePhoto, previewUrl } from "@/lib/client/image";
-import { MONTH_NAMES, validatePinDate } from "@/lib/dates";
+import { MONTH_NAMES, validatePinDates } from "@/lib/dates";
 import {
   DEFAULT_RADIUS,
   DETAILS,
@@ -35,6 +35,7 @@ import { photoUrl, type PhotoDTO, type PinDTO } from "@/lib/types";
 import { useToast } from "../providers/Toast";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
+import { PlaceSearch, loadOutline, type Place } from "./PlaceSearch";
 
 export type PinFormTarget =
   | {
@@ -44,7 +45,8 @@ export type PinFormTarget =
       lng: number;
       placeName?: string;
       detail?: Detail;
-      outline?: Polygonal | null;
+      /** set when the pin was started from a place search (its outline loads in the form) */
+      place?: Place;
     }
   | { mode: "edit"; pin: PinDTO };
 
@@ -58,6 +60,8 @@ export type PinPreview = {
   areaRadiusM: number | null;
   areaGeojson: Polygonal | null;
 };
+
+type DateMode = "single" | "range" | "ongoing";
 
 function radiusLabel(m: number) {
   return m >= 1000 ? `${m / 1000} km` : `${m} m`;
@@ -139,6 +143,12 @@ function PinFormBody({
     editing?.month ? String(editing.month) : "",
   );
   const [day, setDay] = useState(editing?.day ? String(editing.day) : "");
+  const [dateMode, setDateMode] = useState<DateMode>(
+    editing?.ongoing ? "ongoing" : editing?.endYear ? "range" : "single",
+  );
+  const [endYear, setEndYear] = useState(editing?.endYear ? String(editing.endYear) : "");
+  const [endMonth, setEndMonth] = useState(editing?.endMonth ? String(editing.endMonth) : "");
+  const [endDay, setEndDay] = useState(editing?.endDay ? String(editing.endDay) : "");
   const [title, setTitle] = useState(editing?.title ?? "");
   const [placeName, setPlaceName] = useState(
     editing?.placeName ??
@@ -160,13 +170,15 @@ function PinFormBody({
     editing?.detail ??
       (target.mode === "create" ? (target.detail ?? "city") : "city"),
   );
-  // An outline comes from place search (new pins) or is already saved (editing).
-  const outline =
-    editing?.areaGeojson ??
-    (target.mode === "create" ? (target.outline ?? null) : null);
+  // An outline comes from place search, or is already saved (editing).
+  const [outline, setOutline] = useState<Polygonal | null>(editing?.areaGeojson ?? null);
+  const [outlineState, setOutlineState] = useState<"idle" | "loading" | "none">(
+    target.mode === "create" && target.place?.osm ? "loading" : "idle",
+  );
   const [areaKind, setAreaKind] = useState<AreaKind>(
     editing?.areaKind ?? "none",
   );
+  const [areaTouched, setAreaTouched] = useState(Boolean(editing));
   const [radius, setRadius] = useState<number>(
     editing?.areaRadiusM ?? DEFAULT_RADIUS[detail],
   );
@@ -178,8 +190,47 @@ function PinFormBody({
   const [busy, setBusy] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const lat = editing?.lat ?? (target.mode === "create" ? target.lat : 0);
-  const lng = editing?.lng ?? (target.mode === "create" ? target.lng : 0);
+  const [lat, setLat] = useState(editing?.lat ?? (target.mode === "create" ? target.lat : 0));
+  const [lng, setLng] = useState(editing?.lng ?? (target.mode === "create" ? target.lng : 0));
+  const [searchedPlace, setSearchedPlace] = useState<Place | null>(
+    target.mode === "create" ? (target.place ?? null) : null,
+  );
+
+  const areaTouchedRef = useRef(areaTouched);
+  useEffect(() => {
+    areaTouchedRef.current = areaTouched;
+  }, [areaTouched]);
+
+  // Load the outline of a searched place (a country, state, city, neighborhood or park).
+  // Broad places get highlighted by default; exact addresses keep just the pin.
+  useEffect(() => {
+    if (!searchedPlace?.osm) return;
+    let cancelled = false;
+    loadOutline(searchedPlace)
+      .then((o) => {
+        if (cancelled) return;
+        setOutline(o);
+        setOutlineState(o ? "idle" : "none");
+        if (o && !areaTouchedRef.current && searchedPlace.detail !== "address") setAreaKind("shape");
+      })
+      .catch(() => !cancelled && setOutlineState("none"));
+    return () => {
+      cancelled = true;
+    };
+  }, [searchedPlace]);
+
+  function pickPlace(pl: Place) {
+    setLat(pl.lat);
+    setLng(pl.lng);
+    setPlaceName(pl.label);
+    setDetail(pl.detail);
+    if (!radiusTouched) setRadius(DEFAULT_RADIUS[pl.detail]);
+    setOutline(null);
+    if (areaKind === "shape") setAreaKind("none");
+    setAreaTouched(false);
+    setOutlineState(pl.osm ? "loading" : "none");
+    setSearchedPlace(pl);
+  }
 
   // Let the map show the zoom level and area as they are picked.
   useEffect(() => {
@@ -255,20 +306,26 @@ function PinFormBody({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const dateErr = validatePinDate(
-      year === "" ? "" : Number(year),
-      num(month),
-      num(day),
-    );
+    const range = dateMode === "range";
+    const dates = {
+      year: year === "" ? "" : Number(year),
+      month: num(month),
+      day: num(day),
+      endYear: range ? num(endYear) : null,
+      endMonth: range ? num(endMonth) : null,
+      endDay: range ? num(endDay) : null,
+      ongoing: dateMode === "ongoing",
+    };
+    const dateErr =
+      range && !endYear ? "Add the end year, or choose One date" : validatePinDates(dates);
     if (dateErr) {
       setErrors((x) => ({ ...x, date: dateErr }));
       return;
     }
     const fields = {
       person,
+      ...dates,
       year: Number(year),
-      month: num(month),
-      day: num(day),
       title,
       placeName,
       description,
@@ -370,10 +427,6 @@ function PinFormBody({
     onSaved(pin, !editing);
   }
 
-  const daysInMonth =
-    month && year
-      ? new Date(Date.UTC(Number(year) || 2000, Number(month), 0)).getUTCDate()
-      : 31;
 
   return (
     <form onSubmit={save} className="flex flex-col gap-5" noValidate>
@@ -409,68 +462,66 @@ function PinFormBody({
           When?{" "}
           <span className="font-semibold text-ink-soft">(year required)</span>
         </legend>
-        <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2">
-          <label className="flex flex-col gap-1 text-sm font-bold">
-            Year
-            <input
-              className={input}
-              inputMode="numeric"
-              value={year}
-              onChange={(e) => {
-                setYear(e.target.value.replace(/[^\d]/g, "").slice(0, 4));
-                setErrors((x) => ({ ...x, date: undefined }));
-              }}
-              placeholder="1998"
-              aria-invalid={Boolean(errors.date)}
-              aria-describedby={errors.date ? "date-error" : undefined}
-              required
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-bold">
-            Month
-            <select
-              className={input}
-              value={month}
-              onChange={(e) => {
-                setMonth(e.target.value);
-                if (!e.target.value) setDay("");
-                setErrors((x) => ({ ...x, date: undefined }));
-              }}
+        <div className="mb-3 flex flex-wrap gap-2">
+          {(
+            [
+              ["single", "One date"],
+              ["range", "Date range"],
+              ["ongoing", "Still going"],
+            ] as [DateMode, string][]
+          ).map(([m, label]) => (
+            <label
+              key={m}
+              className="cursor-pointer rounded-full border-2 border-line bg-white px-3.5 py-1.5 text-sm font-bold transition has-[:checked]:border-accent-ink has-[:checked]:bg-accent-tint has-[:focus-visible]:ring-2"
             >
-              <option value="">—</option>
-              {MONTH_NAMES.map((m, i) => (
-                <option key={m} value={i + 1}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-bold">
-            Day
-            <select
-              className={input}
-              value={day}
-              disabled={!month}
-              onChange={(e) => {
-                setDay(e.target.value);
-                setErrors((x) => ({ ...x, date: undefined }));
-              }}
-            >
-              <option value="">—</option>
-              {Array.from({ length: daysInMonth }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  {i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
+              <input
+                type="radio"
+                name="dateMode"
+                value={m}
+                checked={dateMode === m}
+                onChange={() => {
+                  setDateMode(m);
+                  setErrors((x) => ({ ...x, date: undefined }));
+                }}
+                className="sr-only"
+              />
+              {label}
+            </label>
+          ))}
         </div>
+        <DateFields
+          label={dateMode === "single" ? null : "From"}
+          year={year}
+          month={month}
+          day={day}
+          onYear={setYear}
+          onMonth={setMonth}
+          onDay={setDay}
+          invalid={Boolean(errors.date)}
+          clearError={() => setErrors((x) => ({ ...x, date: undefined }))}
+          yearPlaceholder="1998"
+        />
+        {dateMode === "range" && (
+          <div className="mt-3">
+            <DateFields
+              label="To"
+              year={endYear}
+              month={endMonth}
+              day={endDay}
+              onYear={setEndYear}
+              onMonth={setEndMonth}
+              onDay={setEndDay}
+              invalid={Boolean(errors.date)}
+              clearError={() => setErrors((x) => ({ ...x, date: undefined }))}
+              yearPlaceholder="2004"
+            />
+          </div>
+        )}
+        {dateMode === "ongoing" && (
+          <p className="mt-2 text-xs font-semibold text-ink-soft">Shown as “{year || "2015"} – present”.</p>
+        )}
         {errors.date && (
-          <p
-            id="date-error"
-            role="alert"
-            className="mt-1.5 text-sm font-bold text-mom-ink"
-          >
+          <p id="date-error" role="alert" className="mt-1.5 text-sm font-bold text-mom-ink">
             {errors.date}
           </p>
         )}
@@ -498,9 +549,18 @@ function PinFormBody({
         />
         <span className="text-xs font-semibold text-ink-soft">
           Location: {lat.toFixed(3)}, {lng.toFixed(3)}
-          {editing ? " · drag the pin on the map (Move pins) to change it" : ""}
         </span>
       </label>
+      <div>
+        <p className="mb-1.5 text-sm font-bold">
+          {editing || searchedPlace ? "Find a different place" : "Look up an address or place"}{" "}
+          <span className="font-semibold text-ink-soft">(a street address, city, state or country)</span>
+        </p>
+        <PlaceSearch onPick={pickPlace} className="w-full" label="Look up an address or place for this pin" />
+        {editing && (
+          <p className="mt-1.5 text-xs font-semibold text-ink-soft">You can also drag the pin on the map with Move pins.</p>
+        )}
+      </div>
 
       <fieldset>
         <legend className="mb-2 font-bold">
@@ -539,7 +599,7 @@ function PinFormBody({
             [
               ["none", "Just the pin"],
               ["circle", "Circle"],
-              ["shape", "Outline from search"],
+              ["shape", "Outline of the place"],
             ] as [AreaKind, string][]
           ).map(([k, label]) => {
             const unavailable = k === "shape" && !outline;
@@ -558,7 +618,10 @@ function PinFormBody({
                   value={k}
                   checked={areaKind === k}
                   disabled={unavailable}
-                  onChange={() => setAreaKind(k)}
+                  onChange={() => {
+                    setAreaKind(k);
+                    setAreaTouched(true);
+                  }}
                   className="sr-only"
                 />
                 {label}
@@ -586,10 +649,12 @@ function PinFormBody({
           </label>
         )}
         {!outline && (
-          <p className="mt-1.5 text-xs font-semibold text-ink-soft">
-            {target.mode === "create" && target.outline === null
-              ? "OpenStreetMap has no outline for this place. A circle works instead."
-              : "Outlines (a neighborhood, city or park) come from searching a place."}
+          <p className="mt-1.5 text-xs font-semibold text-ink-soft" role="status">
+            {outlineState === "loading"
+              ? "Loading the place’s outline…"
+              : outlineState === "none"
+                ? "OpenStreetMap has no outline for this place (it is a single point). A circle works instead."
+                : "Outlines of a country, state, city, neighborhood or park come from looking up the place above."}
           </p>
         )}
       </fieldset>
@@ -788,5 +853,96 @@ function SortablePhoto({
         className="w-full rounded-lg border border-line bg-white px-2 py-1 text-xs"
       />
     </li>
+  );
+}
+
+/** Year (required), month and day (optional) for one end of a date. */
+function DateFields({
+  label,
+  year,
+  month,
+  day,
+  onYear,
+  onMonth,
+  onDay,
+  invalid,
+  clearError,
+  yearPlaceholder,
+}: {
+  label: string | null;
+  year: string;
+  month: string;
+  day: string;
+  onYear: (v: string) => void;
+  onMonth: (v: string) => void;
+  onDay: (v: string) => void;
+  invalid: boolean;
+  clearError: () => void;
+  yearPlaceholder: string;
+}) {
+  const daysInMonth = month && year ? new Date(Date.UTC(Number(year) || 2000, Number(month), 0)).getUTCDate() : 31;
+  const prefix = label ? `${label} ` : "";
+  return (
+    <div className="flex items-end gap-2">
+      {label && <span className="w-10 shrink-0 pb-3 text-sm font-extrabold text-ink-soft">{label}</span>}
+      <div className="grid flex-1 grid-cols-[1fr_1.4fr_1fr] gap-2">
+        <label className="flex flex-col gap-1 text-sm font-bold">
+          Year
+          <input
+            className={input}
+            inputMode="numeric"
+            value={year}
+            onChange={(e) => {
+              onYear(e.target.value.replace(/[^\d]/g, "").slice(0, 4));
+              clearError();
+            }}
+            placeholder={yearPlaceholder}
+            aria-label={`${prefix}year`}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? "date-error" : undefined}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-bold">
+          Month
+          <select
+            className={input}
+            value={month}
+            aria-label={`${prefix}month`}
+            onChange={(e) => {
+              onMonth(e.target.value);
+              if (!e.target.value) onDay("");
+              clearError();
+            }}
+          >
+            <option value="">—</option>
+            {MONTH_NAMES.map((m, i) => (
+              <option key={m} value={i + 1}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-bold">
+          Day
+          <select
+            className={input}
+            value={day}
+            disabled={!month}
+            aria-label={`${prefix}day`}
+            onChange={(e) => {
+              onDay(e.target.value);
+              clearError();
+            }}
+          >
+            <option value="">—</option>
+            {Array.from({ length: daysInMonth }, (_, i) => (
+              <option key={i + 1} value={i + 1}>
+                {i + 1}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </div>
   );
 }

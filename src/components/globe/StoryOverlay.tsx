@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { formatPinDate } from "@/lib/dates";
+import { formatOverallRange } from "@/lib/dates";
 import { PERSON_INFO, type Person } from "@/lib/people";
 import type { PinDTO } from "@/lib/types";
 import { MuteButton } from "../providers/Sound";
@@ -31,14 +31,7 @@ export function StoryOverlay({
   onExit: () => void;
 }) {
   const info = PERSON_INFO[person];
-  const first = pins[0];
-  const last = pins[pins.length - 1];
-  const range =
-    first && last
-      ? first === last
-        ? formatPinDate(first.year, first.month, first.day)
-        : `${formatPinDate(first.year, first.month, first.day)} – ${formatPinDate(last.year, last.month, last.day)}`
-      : "";
+  const range = formatOverallRange(pins);
 
   return (
     <>

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { pins } from "@/db/schema";
 import { guard, jsonError } from "@/lib/auth";
-import { getPin, getPinRow, photoPathsForPin, reorderPhotos } from "@/lib/data";
-import { validatePinDate } from "@/lib/dates";
+import { compactPositions, getPin, getPinRow, photoPathsForPin, placePinByDate, reorderPhotos } from "@/lib/data";
+import { validatePinDates } from "@/lib/dates";
 import { removeFiles } from "@/lib/storage";
 import { firstIssue, normalizeArea, pinUpdateSchema } from "@/lib/validation";
 
@@ -35,15 +35,19 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/pins/[id]">) {
   if (!parsed.success) return jsonError(400, firstIssue(parsed.error));
   const { photoOrder, ...fields } = parsed.data;
 
-  // Check the date as it will be after this change.
-  const touchesDate = [fields.year, fields.month, fields.day].some((v) => v !== undefined);
+  // A range that is still going has no end date.
+  if (fields.ongoing) Object.assign(fields, { endYear: null, endMonth: null, endDay: null });
+
+  // Check the dates as they will be after this change.
+  const dateKeys = ["year", "month", "day", "endYear", "endMonth", "endDay", "ongoing"] as const;
+  const touchesDate = dateKeys.some((k) => fields[k] !== undefined);
+  const merged = Object.fromEntries(dateKeys.map((k) => [k, fields[k] !== undefined ? fields[k] : existing[k]]));
   if (touchesDate) {
-    const year = fields.year !== undefined ? fields.year : existing.year;
-    const month = fields.month !== undefined ? fields.month : existing.month;
-    const day = fields.day !== undefined ? fields.day : existing.day;
-    const err = validatePinDate(Number.isNaN(year) ? "" : year, month, day);
+    const err = validatePinDates({ ...merged, year: Number.isNaN(merged.year) ? "" : merged.year });
     if (err) return jsonError(400, err);
   }
+  const startMoved = (["year", "month", "day"] as const).some((k) => fields[k] !== undefined && fields[k] !== existing[k]);
+  const personMoved = fields.person !== undefined && fields.person !== existing.person;
 
   const updates: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
   if (["areaKind", "areaRadiusM", "areaGeojson"].some((k) => k in updates)) {
@@ -59,6 +63,9 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/pins/[id]">) {
   if (Object.keys(updates).length) {
     await getDb().update(pins).set(updates).where(eq(pins.id, id));
   }
+  // A new start date (or a new person) puts the pin back in date order.
+  if (startMoved || personMoved) await placePinByDate(id);
+  if (personMoved) await compactPositions(existing.person);
   if (photoOrder?.length) await reorderPhotos(id, photoOrder);
   return Response.json({ pin: await getPin(id) });
 }
@@ -67,10 +74,12 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/pins/[id]">) 
   const auth = await guard(req, "write");
   if (auth instanceof Response) return auth;
   const id = await pinId(ctx);
-  if (!id || !(await getPinRow(id))) return jsonError(404, "Pin not found");
+  const existing = id && (await getPinRow(id));
+  if (!id || !existing) return jsonError(404, "Pin not found");
   const files = await photoPathsForPin(id);
   // Photo rows go with the pin (ON DELETE CASCADE); then the stored files are removed.
   await getDb().delete(pins).where(eq(pins.id, id));
+  await compactPositions(existing.person);
   try {
     await removeFiles(files);
   } catch (e) {

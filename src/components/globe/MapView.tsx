@@ -3,8 +3,8 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { AttributionControl, Map as MlMap, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatPinDate } from "@/lib/dates";
-import { circleRing, GLOBE_ZOOM, greatCircle, type Polygonal } from "@/lib/geo";
+import { formatPinRange } from "@/lib/dates";
+import { circleRing, GLOBE_ZOOM, greatCircle, type Bounds, type Polygonal } from "@/lib/geo";
 import { photoUrl, pinHeading, type PinDTO } from "@/lib/types";
 import { BASE_STYLE_URL, EMPTY_STYLE, pastelStyle } from "../map/style";
 import type { PinPreview } from "./PinForm";
@@ -18,7 +18,12 @@ export type MapHandle = {
   /** Positive zooms in, negative zooms out. */
   zoomBy: (delta: number, ms: number) => void;
   getZoom: () => number;
+  /** Fly so a whole area is in view (zoom at most maxZoom). */
+  fitBounds: (b: Bounds, opts: { ms: number; maxZoom: number }) => void;
 };
+
+/** Room left around a framed area for the toolbar, pin card and zoom buttons. */
+const FRAME_PADDING = { top: 170, bottom: 70, left: 420, right: 80 };
 
 export type ArcMode = { kind: "idle" } | { kind: "story"; index: number; animate: boolean };
 
@@ -196,6 +201,24 @@ export default function MapView(props: Props) {
         else m.easeTo({ zoom, duration: ms });
       },
       getZoom: () => mapRef.current?.getZoom() ?? GLOBE_ZOOM,
+      fitBounds: (b, { ms, maxZoom }) => {
+        const m = mapRef.current;
+        if (!m) return;
+        const box = m.getContainer().getBoundingClientRect();
+        // shrink the padding on small screens so there is always room for the area
+        const scale = Math.min(1, (box.width - 160) / (FRAME_PADDING.left + FRAME_PADDING.right + 200));
+        const padding = {
+          top: Math.min(FRAME_PADDING.top, box.height * 0.3),
+          bottom: FRAME_PADDING.bottom,
+          left: Math.max(40, FRAME_PADDING.left * scale),
+          right: FRAME_PADDING.right,
+        };
+        const cam = m.cameraForBounds([b[0], b[1], b[2], b[3]], { padding, maxZoom });
+        if (!cam?.center) return;
+        const zoom = Math.max(MIN_ZOOM, cam.zoom ?? maxZoom);
+        if (ms <= 0) m.jumpTo({ center: cam.center, zoom });
+        else m.flyTo({ center: cam.center, zoom, duration: ms, essential: true });
+      },
     };
     return () => {
       handleRef.current = null;
@@ -315,14 +338,15 @@ export default function MapView(props: Props) {
 
     for (const p of pins) {
       seen.add(p.id);
-      const marker = markers.current.get(p.id) ?? make(p.id, false, p.lat, p.lng);
+      const at = preview?.pinId === p.id ? preview : p;
+      const marker = markers.current.get(p.id) ?? make(p.id, false, at.lat, at.lng);
       const el = marker.getElement();
-      if (el.dataset.dragging !== "true") marker.setLngLat([p.lng, p.lat]);
+      if (el.dataset.dragging !== "true") marker.setLngLat([at.lng, at.lat]);
       marker.setDraggable(dragEnabled);
       // paint
       el.style.setProperty("--pin-color", color);
       const heading = pinHeading(p);
-      const date = formatPinDate(p.year, p.month, p.day);
+      const date = formatPinRange(p);
       el.setAttribute("aria-label", `${heading}, ${date}`);
       el.dataset.active = String(p.id === activeId);
       el.dataset.draggable = String(dragEnabled);
@@ -358,7 +382,7 @@ export default function MapView(props: Props) {
         markers.current.delete(id);
       }
     }
-  }, [pins, draft, color, activeId, dragEnabled, ready]);
+  }, [pins, draft, preview, color, activeId, dragEnabled, ready]);
 
   useEffect(
     () => () => {

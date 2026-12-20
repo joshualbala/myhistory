@@ -4,6 +4,7 @@ import {
   date,
   doublePrecision,
   index,
+  boolean,
   integer,
   jsonb,
   pgEnum,
@@ -15,7 +16,7 @@ import {
 
 export const personEnum = pgEnum("person", ["mom", "dad", "me"]);
 /** How far the map zooms in for a pin. */
-export const detailEnum = pgEnum("pin_detail", ["country", "city", "neighborhood", "address"]);
+export const detailEnum = pgEnum("pin_detail", ["country", "region", "city", "neighborhood", "address"]);
 /** Optional highlighted area around a pin. */
 export const areaKindEnum = pgEnum("pin_area_kind", ["none", "circle", "shape"]);
 
@@ -34,6 +35,14 @@ export const pins = pgTable(
     year: integer("year").notNull(),
     month: integer("month"),
     day: integer("day"),
+    /** Optional end of a time range, at any precision (year, month, day). */
+    endYear: integer("end_year"),
+    endMonth: integer("end_month"),
+    endDay: integer("end_day"),
+    /** A range that is still going ("2015 – present"). */
+    ongoing: boolean("ongoing").notNull().default(false),
+    /** Place in the person's timeline. New and re-dated pins are slotted in by date; overlapping ones can be reordered by hand. */
+    position: integer("position").notNull().default(0),
     lat: doublePrecision("lat").notNull(),
     lng: doublePrecision("lng").notNull(),
     placeName: text("place_name"),
@@ -48,10 +57,15 @@ export const pins = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    index("pins_person_idx").on(t.person),
+    index("pins_person_idx").on(t.person, t.position),
     check("pins_month_range", sql`${t.month} is null or (${t.month} between 1 and 12)`),
     check("pins_day_range", sql`${t.day} is null or (${t.day} between 1 and 31)`),
     check("pins_day_needs_month", sql`${t.day} is null or ${t.month} is not null`),
+    check("pins_end_month_range", sql`${t.endMonth} is null or (${t.endMonth} between 1 and 12)`),
+    check("pins_end_day_range", sql`${t.endDay} is null or (${t.endDay} between 1 and 31)`),
+    check("pins_end_day_needs_month", sql`${t.endDay} is null or ${t.endMonth} is not null`),
+    check("pins_end_month_needs_year", sql`${t.endMonth} is null or ${t.endYear} is not null`),
+    check("pins_ongoing_no_end", sql`not ${t.ongoing} or ${t.endYear} is null`),
     check("pins_lat_range", sql`${t.lat} between -90 and 90`),
     check("pins_lng_range", sql`${t.lng} between -180 and 180`),
     check("pins_area_radius_range", sql`${t.areaRadiusM} is null or (${t.areaRadiusM} between 50 and 1000000)`),

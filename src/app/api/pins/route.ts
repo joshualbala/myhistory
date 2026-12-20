@@ -1,7 +1,7 @@
 import { getDb } from "@/db";
 import { pins } from "@/db/schema";
 import { guard, jsonError } from "@/lib/auth";
-import { getPin, listPins } from "@/lib/data";
+import { getPin, listPins, placePinByDate } from "@/lib/data";
 import { isPerson } from "@/lib/people";
 import { firstIssue, normalizeArea, pinCreateSchema } from "@/lib/validation";
 
@@ -18,6 +18,8 @@ export async function POST(req: Request) {
   if (auth instanceof Response) return auth;
   const parsed = pinCreateSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return jsonError(400, firstIssue(parsed.error));
-  const [row] = await getDb().insert(pins).values(normalizeArea(parsed.data)).returning({ id: pins.id });
+  const data = parsed.data.ongoing ? { ...parsed.data, endYear: null, endMonth: null, endDay: null } : parsed.data;
+  const [row] = await getDb().insert(pins).values(normalizeArea(data)).returning({ id: pins.id });
+  await placePinByDate(row.id);
   return Response.json({ pin: await getPin(row.id) }, { status: 201 });
 }

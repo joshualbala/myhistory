@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { formatPinDate } from "@/lib/dates";
+import { formatDuration, formatPinRange } from "@/lib/dates";
 import { pinHeading, type PinDTO } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { PencilIcon, PinIcon } from "../ui/Icons";
@@ -42,7 +42,8 @@ export function PinCard({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-extrabold uppercase tracking-wide text-accent-ink">
-              {formatPinDate(pin.year, pin.month, pin.day)}
+              {formatPinRange(pin)}
+              {formatDuration(pin) && <span className="font-bold normal-case tracking-normal text-ink-soft"> · {formatDuration(pin)}</span>}
             </p>
             {(pin.title || !pin.placeName) && <h2 className="mt-0.5 font-hand text-4xl leading-tight">{heading}</h2>}
             {pin.placeName && (

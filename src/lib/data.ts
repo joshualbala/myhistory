@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { diaryEntries, photos, pins, siteSettings, type PhotoRow, type PinRow } from "@/db/schema";
+import { comparePinDates } from "./dates";
 import { isPolygonal } from "./geo";
 import type { Person } from "./people";
 import type { DiaryEntryDTO, PhotoDTO, PinDTO, SiteSettingsDTO } from "./types";
@@ -11,7 +12,10 @@ export const DEFAULT_SETTINGS: SiteSettingsDTO = {
     "This is the story of how my family came to be where we are: the places Mom, Dad and I have lived, the journeys between them, and what I have written about it. Spin the globe to follow each of us, or open the diary to read my reflections.",
 };
 
+/** Timeline order: the stored position, then date as a tie-breaker. */
 const pinOrder = [
+  asc(pins.person),
+  asc(pins.position),
   asc(pins.year),
   sql`${pins.month} asc nulls first`,
   sql`${pins.day} asc nulls first`,
@@ -29,6 +33,11 @@ function toPinDTO(p: PinRow, ph: PhotoRow[]): PinDTO {
     year: p.year,
     month: p.month,
     day: p.day,
+    endYear: p.endYear,
+    endMonth: p.endMonth,
+    endDay: p.endDay,
+    ongoing: p.ongoing,
+    position: p.position,
     lat: p.lat,
     lng: p.lng,
     placeName: p.placeName,
@@ -59,6 +68,47 @@ export async function listPins(person?: Person): Promise<PinDTO[]> {
     .from(photos)
     .where(inArray(photos.pinId, rows.map((r) => r.id)));
   return rows.map((r) => toPinDTO(r, ph));
+}
+
+async function setPinPositions(ids: string[]) {
+  if (!ids.length) return;
+  const cases = sql.join(
+    ids.map((id, i) => sql`when ${id}::uuid then ${i}::int`),
+    sql` `,
+  );
+  await getDb()
+    .update(pins)
+    .set({ position: sql`case ${pins.id} ${cases} else ${pins.position} end` })
+    .where(inArray(pins.id, ids));
+}
+
+/**
+ * Slots a new or re-dated pin into its person's timeline by start date: after every
+ * pin that starts on or before it. Hand-made order among the others is kept.
+ */
+export async function placePinByDate(id: string) {
+  const db = getDb();
+  const [me] = await db.select().from(pins).where(eq(pins.id, id));
+  if (!me) return;
+  const others = (await db.select().from(pins).where(eq(pins.person, me.person)).orderBy(...pinOrder)).filter((p) => p.id !== id);
+  let at = 0;
+  others.forEach((p, i) => {
+    if (comparePinDates(p, me) <= 0) at = i + 1;
+  });
+  const ids = others.map((p) => p.id);
+  ids.splice(at, 0, id);
+  await setPinPositions(ids);
+}
+
+/** Renumbers a person's timeline after a pin leaves it (deleted or moved to someone else). */
+export async function compactPositions(person: Person) {
+  const rows = await getDb().select({ id: pins.id }).from(pins).where(eq(pins.person, person)).orderBy(...pinOrder);
+  await setPinPositions(rows.map((r) => r.id));
+}
+
+/** Saves a hand-made order (ids must be exactly the person's pins). */
+export async function reorderPins(ids: string[]) {
+  await setPinPositions(ids);
 }
 
 export async function getPin(id: string): Promise<PinDTO | null> {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PEOPLE } from "./people";
-import { validatePinDate } from "./dates";
+import { validatePinDates } from "./dates";
 import { AREA_KINDS, DETAILS, isPolygonal } from "./geo";
 
 /** Trims text; empty becomes null. */
@@ -27,6 +27,10 @@ const pinFields = {
     .transform((v) => (v === "" || v === null || v === undefined ? NaN : Number(v))),
   month: optInt,
   day: optInt,
+  endYear: optInt,
+  endMonth: optInt,
+  endDay: optInt,
+  ongoing: z.boolean(),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   placeName: optText(300),
@@ -43,15 +47,28 @@ const pinFields = {
 };
 
 function checkDate(
-  v: { year?: number; month?: number | null; day?: number | null },
+  v: {
+    year?: number;
+    month?: number | null;
+    day?: number | null;
+    endYear?: number | null;
+    endMonth?: number | null;
+    endDay?: number | null;
+    ongoing?: boolean;
+  },
   ctx: z.RefinementCtx,
 ) {
-  const err = validatePinDate(Number.isNaN(v.year) ? "" : v.year, v.month, v.day);
+  const err = validatePinDates({ ...v, year: Number.isNaN(v.year) ? "" : v.year });
   if (err) ctx.addIssue({ code: "custom", message: err, path: ["year"] });
 }
 
 export const pinCreateSchema = z
-  .object({ ...pinFields, detail: pinFields.detail.default("city"), areaKind: pinFields.areaKind.default("none") })
+  .object({
+    ...pinFields,
+    ongoing: pinFields.ongoing.default(false),
+    detail: pinFields.detail.default("city"),
+    areaKind: pinFields.areaKind.default("none"),
+  })
   .superRefine(checkDate);
 
 /** Partial update. Date fields are re-checked by the route against the merged row. */
@@ -81,6 +98,8 @@ export const diaryUpdateSchema = z.object({
 });
 
 export const reorderSchema = z.object({ ids: z.array(z.uuid()).min(1).max(1000) });
+
+export const pinReorderSchema = z.object({ person: z.enum(PEOPLE), ids: z.array(z.uuid()).min(1).max(1000) });
 
 export const settingsSchema = z.object({
   siteTitle: z.string().trim().min(1, "Title is required").max(120),

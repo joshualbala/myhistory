@@ -5,10 +5,10 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Howl } from "howler";
 import { api } from "@/lib/client/api";
-import { comparePinDates } from "@/lib/dates";
-import { DETAIL_ZOOM, detailForZoom, flightMs, GLOBE_ZOOM } from "@/lib/geo";
+import { comparePinDates, findOrderProblem, formatPinRange } from "@/lib/dates";
+import { areaBounds, DETAIL_ZOOM, detailForZoom, flightMs, GLOBE_ZOOM } from "@/lib/geo";
 import { PERSON_INFO, personVars, type Person } from "@/lib/people";
-import type { PinDTO } from "@/lib/types";
+import { pinHeading, type PinDTO } from "@/lib/types";
 import { useToast } from "../providers/Toast";
 import { ConfirmDialog } from "../ui/Confirm";
 import { MinusIcon, MoveIcon, PlusIcon } from "../ui/Icons";
@@ -33,6 +33,9 @@ const SWITCH_MS = 1200;
 const CLICK_MS = 1800;
 /** A pin's zoom (how close its detail level shows it). */
 const zoomFor = (p: Pick<PinDTO, "detail">) => DETAIL_ZOOM[p.detail];
+
+/** Timeline order: the saved position, then the date. */
+const byTimeline = (a: PinDTO, b: PinDTO) => a.position - b.position || comparePinDates(a, b);
 
 export function GlobeExperience({
   initialPins,
@@ -61,7 +64,17 @@ export function GlobeExperience({
   const [arcDrawMs, setArcDrawMs] = useState(2000);
   const [preview, setPreview] = useState<PinPreview | null>(null);
 
-  const pins = useMemo(() => allPins.filter((p) => p.person === person).sort(comparePinDates), [allPins, person]);
+  const pins = useMemo(() => allPins.filter((p) => p.person === person).sort(byTimeline), [allPins, person]);
+
+  /** Fly to a pin: frame its highlighted area, or zoom to its detail level. */
+  const flyToPin = useCallback(
+    (p: PinDTO, duration: number) => {
+      const b = areaBounds(p);
+      if (b) globe.current?.fitBounds(b, { ms: ms(duration), maxZoom: Math.max(zoomFor(p), 15) });
+      else globe.current?.flyTo(p.lat, p.lng, { zoom: zoomFor(p), ms: ms(duration) });
+    },
+    [ms],
+  );
   const activePin = pins.find((p) => p.id === activeId) ?? null;
   const storyOn = phase !== "off";
   const info = PERSON_INFO[person];
@@ -74,7 +87,7 @@ export function GlobeExperience({
       setActiveId(null);
       setPlacing(false);
       window.history.replaceState(null, "", `/globe?person=${p}`);
-      const first = allPins.filter((x) => x.person === p).sort(comparePinDates)[0];
+      const first = allPins.filter((x) => x.person === p).sort(byTimeline)[0];
       if (first) globe.current?.flyTo(first.lat, first.lng, { zoom: GLOBE_ZOOM, ms: ms(SWITCH_MS) });
     },
     [person, allPins, ms],
@@ -85,9 +98,9 @@ export function GlobeExperience({
       const p = allPins.find((x) => x.id === id);
       if (!p) return;
       setActiveId(id);
-      globe.current?.flyTo(p.lat, p.lng, { zoom: zoomFor(p), ms: ms(flyMs) });
+      flyToPin(p, flyMs);
     },
-    [allPins, ms],
+    [allPins, flyToPin],
   );
 
   // ---------- editor: add, edit, move, delete ----------
@@ -103,6 +116,10 @@ export function GlobeExperience({
   const onSaved = useCallback(
     (pin: PinDTO) => {
       setAllPins((ps) => [...ps.filter((p) => p.id !== pin.id), pin]);
+      // Saving can shift other pins' places in the timeline: refresh the list.
+      api<{ pins: PinDTO[] }>("/api/pins")
+        .then((r) => setAllPins(r.pins))
+        .catch(() => {});
       setFormTarget(null);
       setPreview(null);
       if (pin.person !== person) {
@@ -110,9 +127,9 @@ export function GlobeExperience({
         window.history.replaceState(null, "", `/globe?person=${pin.person}`);
       }
       setActiveId(pin.id);
-      globe.current?.flyTo(pin.lat, pin.lng, { zoom: zoomFor(pin), ms: ms(CLICK_MS) });
+      flyToPin(pin, CLICK_MS);
     },
-    [person, ms],
+    [person, flyToPin],
   );
 
   const onPinMoved = useCallback(
@@ -128,6 +145,33 @@ export function GlobeExperience({
       }
     },
     [allPins, toast],
+  );
+
+  // Hand-made order for overlapping events (the server checks the same rule).
+  const reorder = useCallback(
+    async (ids: string[]) => {
+      const byId = new Map(pins.map((p) => [p.id, p]));
+      const ordered = ids.map((id) => byId.get(id)!);
+      const problem = findOrderProblem(ordered);
+      if (problem) {
+        toast.error(
+          `“${pinHeading(problem.earlier)}” (${formatPinRange(problem.earlier)}) happened before “${pinHeading(problem.later)}” (${formatPinRange(problem.later)}), so it can’t go after it`,
+        );
+        return;
+      }
+      const before = allPins;
+      const pos = new Map(ids.map((id, i) => [id, i]));
+      setAllPins((ps) => ps.map((p) => (pos.has(p.id) ? { ...p, position: pos.get(p.id)! } : p)));
+      try {
+        const r = await api<{ pins: PinDTO[] }>("/api/pins/reorder", { method: "POST", json: { person, ids } });
+        setAllPins((ps) => [...ps.filter((p) => p.person !== person), ...r.pins]);
+        toast.success("Order saved");
+      } catch (err) {
+        setAllPins(before);
+        toast.error((err as Error).message);
+      }
+    },
+    [pins, allPins, person, toast],
   );
 
   async function deletePin(id: string) {
@@ -183,14 +227,14 @@ export function GlobeExperience({
       setStep(i);
       setPhase("pin");
       setActiveId(p.id);
-      globe.current?.flyTo(p.lat, p.lng, { zoom: zoomFor(p), ms: ms(fly) });
+      flyToPin(p, fly);
       if (arcTimer.current) clearTimeout(arcTimer.current);
       const draw = animateArc && i > 0 && !reduced;
       setArcDrawMs(fly);
       setArcAnimating(draw);
       if (draw) arcTimer.current = setTimeout(() => setArcAnimating(false), fly);
     },
-    [pins, ms, reduced],
+    [pins, flyToPin, reduced],
   );
 
   const playStory = () => {
@@ -246,16 +290,37 @@ export function GlobeExperience({
   const arcMode: ArcMode =
     phase === "pin" ? { kind: "story", index: step, animate: arcAnimating } : phase === "end" ? { kind: "idle" } : { kind: "idle" };
 
-  const draft = formTarget?.mode === "create" ? { lat: formTarget.lat, lng: formTarget.lng } : null;
+  // A new pin's marker follows the form (a place looked up there moves it).
+  const draft =
+    formTarget?.mode === "create"
+      ? preview && !preview.pinId
+        ? { lat: preview.lat, lng: preview.lng }
+        : { lat: formTarget.lat, lng: formTarget.lng }
+      : null;
 
-  // While the form is open, show the zoom level being picked.
-  const previewDetail = formTarget && preview ? preview.detail : null;
-  const previewAt = formTarget && preview ? `${preview.lat},${preview.lng}` : null;
+  // While the form is open, show the zoom level or area being picked.
+  const livePreview = formTarget ? preview : null;
+  const previewRef = useRef(livePreview);
   useEffect(() => {
-    if (!previewDetail || !previewAt) return;
-    const [lat, lng] = previewAt.split(",").map(Number);
-    globe.current?.flyTo(lat, lng, { zoom: DETAIL_ZOOM[previewDetail], ms: ms(CLICK_MS) });
-  }, [previewDetail, previewAt, ms]);
+    previewRef.current = livePreview;
+  });
+  const previewKey = livePreview
+    ? [
+        livePreview.detail,
+        livePreview.lat,
+        livePreview.lng,
+        livePreview.areaKind,
+        livePreview.areaRadiusM,
+        livePreview.areaGeojson ? JSON.stringify(livePreview.areaGeojson).length : 0,
+      ].join("|")
+    : null;
+  useEffect(() => {
+    const p = previewRef.current;
+    if (!previewKey || !p) return;
+    const b = areaBounds(p);
+    if (b) globe.current?.fitBounds(b, { ms: ms(CLICK_MS), maxZoom: Math.max(DETAIL_ZOOM[p.detail], 15) });
+    else globe.current?.flyTo(p.lat, p.lng, { zoom: DETAIL_ZOOM[p.detail], ms: ms(CLICK_MS) });
+  }, [previewKey, ms]);
   const closeForm = useCallback(() => {
     setFormTarget(null);
     setPreview(null);
@@ -327,7 +392,7 @@ export function GlobeExperience({
                     lng: pl.lng,
                     placeName: pl.label,
                     detail: pl.detail,
-                    outline: pl.outline,
+                    place: pl,
                   });
                 }}
               />
@@ -403,6 +468,7 @@ export function GlobeExperience({
           isEditor={isEditor}
           onSelect={(id) => (storyOn ? goToStep(pins.findIndex((p) => p.id === id), false) : focusPin(id))}
           onPlay={playStory}
+          onReorder={isEditor ? reorder : undefined}
           storyActive={storyOn}
         />
       </div>
