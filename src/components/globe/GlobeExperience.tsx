@@ -73,6 +73,8 @@ export function GlobeExperience({
     people.find((p) => p.id === personPick) ?? people[0] ?? null;
   const person = personDTO?.id ?? null;
   const [activeId, setActiveId] = useState<string | null>(null);
+  // Counts clicks on events; the pin card returns to normal size on each one.
+  const [openCount, setOpenCount] = useState(0);
   const [placing, setPlacing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [formTarget, setFormTarget] = useState<PinFormTarget | null>(null);
@@ -137,6 +139,7 @@ export function GlobeExperience({
       const p = allPins.find((x) => x.id === id);
       if (!p) return;
       setActiveId(id);
+      setOpenCount((n) => n + 1);
       flyToPin(p, flyMs);
     },
     [allPins, flyToPin],
@@ -172,6 +175,7 @@ export function GlobeExperience({
         window.history.replaceState(null, "", `/globe?person=${pin.personId}`);
       }
       setActiveId(pin.id);
+      setOpenCount((n) => n + 1);
       flyToPin(pin, CLICK_MS);
     },
     [person, flyToPin],
@@ -286,6 +290,7 @@ export function GlobeExperience({
       setStep(i);
       setPhase("pin");
       setActiveId(p.id);
+      setOpenCount((n) => n + 1);
       flyToPin(p, fly);
       if (arcTimer.current) clearTimeout(arcTimer.current);
       const draw = animateArc && i > 0 && !reduced;
@@ -554,6 +559,7 @@ export function GlobeExperience({
               <PinCard
                 key={activePin.id}
                 pin={activePin}
+                openCount={openCount}
                 onClose={storyOn ? undefined : () => setActiveId(null)}
                 onEdit={
                   isEditor && !storyOn

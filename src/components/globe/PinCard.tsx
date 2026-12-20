@@ -1,10 +1,11 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { useState } from "react";
 import { formatDuration, formatPinRange } from "@/lib/dates";
 import { pinHeading, type PinDTO } from "@/lib/types";
 import { Button } from "../ui/Button";
-import { PencilIcon, PinIcon } from "../ui/Icons";
+import { ExpandIcon, PencilIcon, PinIcon, ShrinkIcon } from "../ui/Icons";
 import { PhotoCarousel } from "./PhotoCarousel";
 
 /** Photos, title, place, date and description. Empty parts are hidden. */
@@ -14,14 +15,23 @@ export function PinCard({
   onEdit,
   onDelete,
   footer,
+  openCount = 0,
 }: {
   pin: PinDTO;
+  /** Goes up on every click of an event, so the card goes back to its normal size. */
+  openCount?: number;
   onClose?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
   footer?: React.ReactNode;
 }) {
   const heading = pinHeading(pin);
+  const [big, setBig] = useState(false);
+  const [seen, setSeen] = useState(openCount);
+  if (seen !== openCount) {
+    setSeen(openCount);
+    setBig(false);
+  }
   return (
     <motion.article
       key={pin.id}
@@ -29,7 +39,7 @@ export function PinCard({
       animate={{ opacity: 1, x: 0, scale: 1 }}
       exit={{ opacity: 0, x: -30, scale: 0.97 }}
       transition={{ type: "spring", stiffness: 340, damping: 30 }}
-      className="paper pointer-events-auto flex max-h-full w-[380px] flex-col overflow-hidden rounded-sticker shadow-sticker"
+      className={`paper pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-sticker shadow-sticker transition-[width] duration-300 motion-reduce:transition-none ${big ? "h-full w-[min(680px,calc(100vw-30rem))]" : "w-[380px]"}`}
       aria-label={heading}
     >
       <div className="h-2 shrink-0 bg-accent" />
@@ -53,18 +63,30 @@ export function PinCard({
               </p>
             )}
           </div>
+          <div className="-mr-1 -mt-1 flex shrink-0">
+          <button
+            type="button"
+            onClick={() => setBig((b) => !b)}
+            aria-label={big ? "Make card smaller" : "Make card bigger"}
+            aria-pressed={big}
+            title={big ? "Smaller" : "Bigger"}
+            className="grid h-9 w-9 place-items-center rounded-full text-ink-soft hover:bg-ink/5"
+          >
+            {big ? <ShrinkIcon size={17} /> : <ExpandIcon size={17} />}
+          </button>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
               aria-label="Close card"
-              className="-mr-1 -mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-xl font-bold text-ink-soft hover:bg-ink/5"
+              className="grid h-9 w-9 place-items-center rounded-full text-xl font-bold text-ink-soft hover:bg-ink/5"
             >
               ×
             </button>
           )}
+          </div>
         </div>
-        {pin.description && <p className="mt-3 whitespace-pre-line leading-relaxed">{pin.description}</p>}
+        {pin.description && <p className={`mt-3 whitespace-pre-line leading-relaxed ${big ? "text-lg" : ""}`}>{pin.description}</p>}
         {(onEdit || onDelete) && (
           <div className="mt-4 flex gap-2">
             {onEdit && (

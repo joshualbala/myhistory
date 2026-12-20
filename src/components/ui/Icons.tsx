@@ -12,6 +12,16 @@ const base = (size = 20) => ({
   "aria-hidden": true,
 });
 
+export const ExpandIcon = ({ className, size }: P) => (
+  <svg {...base(size)} className={className}>
+    <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
+  </svg>
+);
+export const ShrinkIcon = ({ className, size }: P) => (
+  <svg {...base(size)} className={className}>
+    <path d="M19 10h-5V5M5 14h5v5M14 10l6-6M10 14l-6 6" />
+  </svg>
+);
 export const GlobeIcon = ({ className, size }: P) => (
   <svg {...base(size)} className={className}>
     <circle cx="12" cy="12" r="9" />
