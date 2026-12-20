@@ -104,6 +104,8 @@ export const siteSettings = pgTable(
     id: integer("id").primaryKey().default(1),
     siteTitle: text("site_title").notNull(),
     introText: text("intro_text").notNull(),
+    /** Off: the teacher (viewer) cannot see or open the diary. The editor always can. */
+    diaryVisible: boolean("diary_visible").notNull().default(true),
   },
   (t) => [check("site_settings_single_row", sql`${t.id} = 1`)],
 );

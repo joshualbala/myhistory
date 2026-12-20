@@ -1,0 +1,1 @@
+ALTER TABLE "site_settings" ADD COLUMN "diary_visible" boolean DEFAULT true NOT NULL;

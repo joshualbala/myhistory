@@ -7,7 +7,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
   const settings = await getSettings();
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <Header role={session.role} siteTitle={settings.siteTitle} />
+      <Header role={session.role} siteTitle={settings.siteTitle} diaryVisible={settings.diaryVisible} />
       <div className="relative min-h-0 flex-1">{children}</div>
     </div>
   );

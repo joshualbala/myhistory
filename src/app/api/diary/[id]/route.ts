@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { diaryEntries } from "@/db/schema";
 import { guard, jsonError } from "@/lib/auth";
-import { getDiary, toDiaryDTO } from "@/lib/data";
+import { diaryHiddenFor, getDiary, toDiaryDTO } from "@/lib/data";
 import { diaryUpdateSchema, firstIssue } from "@/lib/validation";
 
 async function entryId(ctx: RouteContext<"/api/diary/[id]">) {
@@ -14,6 +14,7 @@ async function entryId(ctx: RouteContext<"/api/diary/[id]">) {
 export async function GET(req: Request, ctx: RouteContext<"/api/diary/[id]">) {
   const auth = await guard(req, "read");
   if (auth instanceof Response) return auth;
+  if (await diaryHiddenFor(auth.role)) return jsonError(404, "Not found");
   const id = await entryId(ctx);
   const entry = id && (await getDiary(id));
   if (!entry) return jsonError(404, "Entry not found");

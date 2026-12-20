@@ -37,7 +37,7 @@ export type DiaryEntryDTO = {
   position: number;
 };
 
-export type SiteSettingsDTO = { siteTitle: string; introText: string };
+export type SiteSettingsDTO = { siteTitle: string; introText: string; diaryVisible: boolean };
 
 export function photoUrl(id: string, size: "full" | "thumb" = "full") {
   return size === "thumb" ? `/api/photos/${id}?size=thumb` : `/api/photos/${id}`;

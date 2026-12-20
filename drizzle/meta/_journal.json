@@ -29,6 +29,13 @@
       "when": 1797727912202,
       "tag": "0003_region_detail",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797784996095,
+      "tag": "0004_diary_visible",
+      "breakpoints": true
     }
   ]
 }

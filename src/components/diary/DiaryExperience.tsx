@@ -2,6 +2,7 @@
 
 import { useReducedMotion } from "framer-motion";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Howl } from "howler";
 import { api } from "@/lib/client/api";
@@ -25,12 +26,33 @@ export function DiaryExperience({
   initialEntries,
   coverTitle,
   isEditor,
+  initialVisible,
 }: {
   initialEntries: DiaryEntryDTO[];
   coverTitle: string;
   isEditor: boolean;
+  initialVisible: boolean;
 }) {
   const toast = useToast();
+  const router = useRouter();
+  const [visible, setVisible] = useState(initialVisible);
+  const [savingVisible, setSavingVisible] = useState(false);
+
+  async function toggleVisible() {
+    const next = !visible;
+    setVisible(next);
+    setSavingVisible(true);
+    try {
+      await api("/api/settings", { method: "PUT", json: { diaryVisible: next } });
+      toast.success(next ? "Diary is visible to visitors" : "Diary is hidden from visitors");
+      router.refresh(); // updates the header link
+    } catch (err) {
+      setVisible(!next);
+      toast.error((err as Error).message);
+    } finally {
+      setSavingVisible(false);
+    }
+  }
   const reduced = useReducedMotion();
   const [entries, setEntries] = useState(initialEntries);
   const [viewportH, setViewportH] = useState<number | null>(null);
@@ -176,6 +198,25 @@ export function DiaryExperience({
         </div>
         {isEditor && (
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={visible}
+              onClick={toggleVisible}
+              disabled={savingVisible}
+              title={visible ? "Your teacher can see the diary" : "Only you can see the diary"}
+              className="mr-1 inline-flex items-center gap-2 rounded-full bg-paper py-1.5 pl-2 pr-3.5 text-sm font-extrabold shadow-soft transition active:scale-95 disabled:opacity-60"
+            >
+              <span
+                aria-hidden
+                className={`relative h-6 w-10 rounded-full transition-colors ${visible ? "bg-accent-ink" : "bg-ink/25"}`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-soft transition-all ${visible ? "left-[18px]" : "left-0.5"}`}
+                />
+              </span>
+              {visible ? "Visible to visitors" : "Hidden from visitors"}
+            </button>
             <Button size="sm" onClick={() => setManaging(true)} disabled={!entries.length}>
               Manage entries
             </Button>

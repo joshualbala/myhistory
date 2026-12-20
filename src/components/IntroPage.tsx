@@ -29,7 +29,15 @@ export function IntroPage({ settings, isEditor }: { settings: SiteSettingsDTO; i
 
         <div className="mt-10 flex flex-wrap justify-center gap-6">
           <BigLink href="/globe" label="Globe" hint="Follow Mom, Dad and me around the world" color="bg-me" icon={<GlobeIcon size={30} />} />
-          <BigLink href="/diary" label="Diary" hint="Read what I wrote" color="bg-mom" icon={<BookIcon size={30} />} />
+          {(settings.diaryVisible || isEditor) && (
+            <BigLink
+              href="/diary"
+              label="Diary"
+              hint={settings.diaryVisible ? "Read what I wrote" : "Hidden from visitors"}
+              color="bg-mom"
+              icon={<BookIcon size={30} />}
+            />
+          )}
         </div>
 
         {isEditor && (

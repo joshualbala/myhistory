@@ -11,8 +11,10 @@ const NAV = [
   { href: "/diary", label: "Diary" },
 ];
 
-export function Header({ role, siteTitle }: { role: Role; siteTitle: string }) {
+export function Header({ role, siteTitle, diaryVisible }: { role: Role; siteTitle: string; diaryVisible: boolean }) {
   const pathname = usePathname();
+  // A switched-off diary disappears for the teacher; the editor still sees it, marked hidden.
+  const nav = NAV.filter((n) => n.href !== "/diary" || diaryVisible || role === "editor");
   return (
     <header className="relative z-30 flex h-16 shrink-0 items-center justify-between gap-4 px-6">
       <Link href="/" className="flex min-w-0 items-center gap-2 font-hand text-3xl leading-none">
@@ -25,7 +27,7 @@ export function Header({ role, siteTitle }: { role: Role; siteTitle: string }) {
       </Link>
 
       <nav aria-label="Main" className="flex items-center gap-1 rounded-full bg-paper p-1 shadow-soft">
-        {NAV.map((n) => {
+        {nav.map((n) => {
           const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href);
           return (
             <Link
@@ -37,6 +39,7 @@ export function Header({ role, siteTitle }: { role: Role; siteTitle: string }) {
               }`}
             >
               {n.label}
+              {n.href === "/diary" && !diaryVisible && <span className="ml-1 text-[11px] font-bold opacity-70">(hidden)</span>}
             </Link>
           );
         })}

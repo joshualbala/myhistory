@@ -1,12 +1,13 @@
 import { getDb } from "@/db";
 import { diaryEntries } from "@/db/schema";
 import { guard, jsonError } from "@/lib/auth";
-import { listDiary, nextDiaryPosition, toDiaryDTO } from "@/lib/data";
+import { diaryHiddenFor, listDiary, nextDiaryPosition, toDiaryDTO } from "@/lib/data";
 import { diarySchema, firstIssue } from "@/lib/validation";
 
 export async function GET(req: Request) {
   const auth = await guard(req, "read");
   if (auth instanceof Response) return auth;
+  if (await diaryHiddenFor(auth.role)) return jsonError(404, "Not found");
   return Response.json({ entries: await listDiary() });
 }
 

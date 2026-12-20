@@ -4,12 +4,14 @@ import { diaryEntries, photos, pins, siteSettings, type PhotoRow, type PinRow } 
 import { comparePinDates } from "./dates";
 import { isPolygonal } from "./geo";
 import type { Person } from "./people";
+import type { Role } from "./session";
 import type { DiaryEntryDTO, PhotoDTO, PinDTO, SiteSettingsDTO } from "./types";
 
 export const DEFAULT_SETTINGS: SiteSettingsDTO = {
   siteTitle: "Our Family’s Migration Story",
   introText:
     "This is the story of how my family came to be where we are: the places Mom, Dad and I have lived, the journeys between them, and what I have written about it. Spin the globe to follow each of us, or open the diary to read my reflections.",
+  diaryVisible: true,
 };
 
 /** Timeline order: the stored position, then date as a tie-breaker. */
@@ -190,12 +192,20 @@ export { toDiaryDTO };
 
 export async function getSettings(): Promise<SiteSettingsDTO> {
   const [r] = await getDb().select().from(siteSettings).where(eq(siteSettings.id, 1));
-  return r ? { siteTitle: r.siteTitle, introText: r.introText } : DEFAULT_SETTINGS;
+  return r ? { siteTitle: r.siteTitle, introText: r.introText, diaryVisible: r.diaryVisible } : DEFAULT_SETTINGS;
 }
 
-export async function saveSettings(s: SiteSettingsDTO) {
+/** Saves the given settings; anything left out keeps its current value. */
+export async function saveSettings(changes: Partial<SiteSettingsDTO>): Promise<SiteSettingsDTO> {
+  const s = { ...(await getSettings()), ...changes };
   await getDb()
     .insert(siteSettings)
     .values({ id: 1, ...s })
     .onConflictDoUpdate({ target: siteSettings.id, set: s });
+  return s;
+}
+
+/** True when the diary is switched off for this role (only the editor sees a hidden diary). */
+export async function diaryHiddenFor(role: Role) {
+  return role !== "editor" && !(await getSettings()).diaryVisible;
 }

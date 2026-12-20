@@ -101,10 +101,13 @@ export const reorderSchema = z.object({ ids: z.array(z.uuid()).min(1).max(1000) 
 
 export const pinReorderSchema = z.object({ person: z.enum(PEOPLE), ids: z.array(z.uuid()).min(1).max(1000) });
 
-export const settingsSchema = z.object({
-  siteTitle: z.string().trim().min(1, "Title is required").max(120),
-  introText: z.string().trim().max(5000),
-});
+export const settingsSchema = z
+  .object({
+    siteTitle: z.string().trim().min(1, "Title is required").max(120),
+    introText: z.string().trim().max(5000),
+    diaryVisible: z.boolean(),
+  })
+  .partial();
 
 export function firstIssue(err: z.ZodError): string {
   return err.issues[0]?.message ?? "Invalid input";

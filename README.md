@@ -76,6 +76,7 @@ Run it twice: once for the editor password, once for the teacher's password.
 - **Play story**: title card → each pin in date order (← → keys or Back / Next) → end card. Esc exits. Music fades in on **Begin**.
 - **Map zoom**: the + / − buttons (bottom right), the scroll wheel, a trackpad pinch, or double-click. Drag to pan. The globe turns slowly while zoomed out and nothing is selected.
 - **Diary pages** turn when you click a folded bottom corner, use the ← → buttons, or press the arrow keys. Dragging a page does nothing.
+- **Show or hide the diary**: the **Visible to visitors** switch on the diary page (editor only). When it is off, the teacher has no Diary link or home card, `/diary` sends them home, and the diary API answers 404 for them. You can still read and edit it, and the header marks it "(hidden)".
 - **Diary**: **New entry** to paste text (blank lines start paragraphs; line breaks are kept), with a paper preview. Use **Edit** and **Delete** on an entry's first page or in **Manage entries**. Drag entries in **Manage entries** to reorder the book.
 - The speaker button in the header mutes every sound and is remembered in this browser.
 

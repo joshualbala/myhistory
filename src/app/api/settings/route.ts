@@ -13,6 +13,5 @@ export async function PUT(req: Request) {
   if (auth instanceof Response) return auth;
   const parsed = settingsSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return jsonError(400, firstIssue(parsed.error));
-  await saveSettings(parsed.data);
-  return Response.json({ settings: parsed.data });
+  return Response.json({ settings: await saveSettings(parsed.data) });
 }
