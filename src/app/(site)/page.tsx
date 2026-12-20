@@ -1,9 +1,9 @@
 import { IntroPage } from "@/components/IntroPage";
 import { requirePageSession } from "@/lib/auth";
-import { getSettings } from "@/lib/data";
+import { getSettings, listPeople } from "@/lib/data";
 
 export default async function Home() {
   const session = await requirePageSession();
-  const settings = await getSettings();
-  return <IntroPage settings={settings} isEditor={session.role === "editor"} />;
+  const [settings, people] = await Promise.all([getSettings(), listPeople()]);
+  return <IntroPage settings={settings} isEditor={session.role === "editor"} peopleNames={people.map((p) => p.name)} />;
 }

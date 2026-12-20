@@ -14,7 +14,6 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const personEnum = pgEnum("person", ["mom", "dad", "me"]);
 /** How far the map zooms in for a pin. */
 export const detailEnum = pgEnum("pin_detail", ["country", "region", "city", "neighborhood", "address"]);
 /** Optional highlighted area around a pin. */
@@ -27,11 +26,24 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date());
 
+/** The globe's panels (Mom, Dad, Me, or anyone the editor adds). */
+export const people = pgTable("people", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  /** a key of the color palette in src/lib/palette.ts */
+  color: text("color").notNull(),
+  /** order of the panel switch */
+  position: integer("position").notNull().default(0),
+  createdAt: createdAt(),
+});
+
 export const pins = pgTable(
   "pins",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    person: personEnum("person").notNull(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
     year: integer("year").notNull(),
     month: integer("month"),
     day: integer("day"),
@@ -57,7 +69,7 @@ export const pins = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    index("pins_person_idx").on(t.person, t.position),
+    index("pins_person_idx").on(t.personId, t.position),
     check("pins_month_range", sql`${t.month} is null or (${t.month} between 1 and 12)`),
     check("pins_day_range", sql`${t.day} is null or (${t.day} between 1 and 31)`),
     check("pins_day_needs_month", sql`${t.day} is null or ${t.month} is not null`),

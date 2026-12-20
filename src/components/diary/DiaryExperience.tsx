@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Howl } from "howler";
 import { api } from "@/lib/client/api";
-import { personVars } from "@/lib/people";
+import { colorVars } from "@/lib/people";
 import type { DiaryEntryDTO } from "@/lib/types";
 import { MuteButton } from "../providers/Sound";
 import { useToast } from "../providers/Toast";
@@ -180,7 +180,7 @@ export function DiaryExperience({
   const total = book?.pages.length ?? 0;
 
   return (
-    <main className="flex h-full flex-col items-center px-6 pb-4" style={personVars("mom")}>
+    <main className="flex h-full flex-col items-center px-6 pb-4" style={colorVars("red")}>
       <div ref={measureHost} aria-hidden className="pointer-events-none absolute left-0 top-0 h-0 w-0 overflow-hidden" />
 
       <div className="mb-3 flex w-full max-w-5xl items-center justify-between gap-3">

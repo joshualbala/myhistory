@@ -6,13 +6,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Howl } from "howler";
 import { api } from "@/lib/client/api";
 import { comparePinDates, findOrderProblem, formatPinRange } from "@/lib/dates";
-import { areaBounds, DETAIL_ZOOM, detailForZoom, flightMs, GLOBE_ZOOM } from "@/lib/geo";
-import { PERSON_INFO, personVars, type Person } from "@/lib/people";
+import {
+  areaBounds,
+  DETAIL_ZOOM,
+  detailForZoom,
+  flightMs,
+  GLOBE_ZOOM,
+} from "@/lib/geo";
+import { colorVars, personInfo, type PersonDTO } from "@/lib/people";
 import { pinHeading, type PinDTO } from "@/lib/types";
 import { useToast } from "../providers/Toast";
 import { ConfirmDialog } from "../ui/Confirm";
-import { MinusIcon, MoveIcon, PlusIcon } from "../ui/Icons";
+import { MinusIcon, MoveIcon, PencilIcon, PlusIcon } from "../ui/Icons";
 import type { ArcMode, MapHandle } from "./MapView";
+import { PanelsEditor } from "./PanelsEditor";
 import { PersonToggle } from "./PersonToggle";
 import { PinCard } from "./PinCard";
 import { PinForm, type PinFormTarget, type PinPreview } from "./PinForm";
@@ -24,7 +31,10 @@ const MapView = dynamic(() => import("./MapView"), {
   ssr: false,
   loading: () => (
     <div className="absolute inset-0 grid place-items-center">
-      <div className="h-[60%] aspect-square animate-pulse rounded-full bg-me-tint" aria-label="Loading map" />
+      <div
+        className="h-[60%] aspect-square animate-pulse rounded-full bg-me-tint"
+        aria-label="Loading map"
+      />
     </div>
   ),
 });
@@ -35,15 +45,18 @@ const CLICK_MS = 1800;
 const zoomFor = (p: Pick<PinDTO, "detail">) => DETAIL_ZOOM[p.detail];
 
 /** Timeline order: the saved position, then the date. */
-const byTimeline = (a: PinDTO, b: PinDTO) => a.position - b.position || comparePinDates(a, b);
+const byTimeline = (a: PinDTO, b: PinDTO) =>
+  a.position - b.position || comparePinDates(a, b);
 
 export function GlobeExperience({
   initialPins,
-  initialPerson,
+  initialPeople,
+  initialPersonId,
   isEditor,
 }: {
   initialPins: PinDTO[];
-  initialPerson: Person;
+  initialPeople: PersonDTO[];
+  initialPersonId: string | null;
   isEditor: boolean;
 }) {
   const toast = useToast();
@@ -52,7 +65,13 @@ export function GlobeExperience({
   const globe = useRef<MapHandle | null>(null);
 
   const [allPins, setAllPins] = useState(initialPins);
-  const [person, setPerson] = useState<Person>(initialPerson);
+  const [people, setPeople] = useState(initialPeople);
+  const [personPick, setPerson] = useState<string | null>(initialPersonId);
+  const [panelsOpen, setPanelsOpen] = useState(false);
+  // The selected panel's id (falls back to the first panel if it was removed).
+  const personDTO =
+    people.find((p) => p.id === personPick) ?? people[0] ?? null;
+  const person = personDTO?.id ?? null;
   const [activeId, setActiveId] = useState<string | null>(null);
   const [placing, setPlacing] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -64,31 +83,51 @@ export function GlobeExperience({
   const [arcDrawMs, setArcDrawMs] = useState(2000);
   const [preview, setPreview] = useState<PinPreview | null>(null);
 
-  const pins = useMemo(() => allPins.filter((p) => p.person === person).sort(byTimeline), [allPins, person]);
+  const pins = useMemo(
+    () => allPins.filter((p) => p.personId === person).sort(byTimeline),
+    [allPins, person],
+  );
 
   /** Fly to a pin: frame its highlighted area, or zoom to its detail level. */
   const flyToPin = useCallback(
     (p: PinDTO, duration: number) => {
       const b = areaBounds(p);
-      if (b) globe.current?.fitBounds(b, { ms: ms(duration), maxZoom: Math.max(zoomFor(p), 15) });
-      else globe.current?.flyTo(p.lat, p.lng, { zoom: zoomFor(p), ms: ms(duration) });
+      if (b)
+        globe.current?.fitBounds(b, {
+          ms: ms(duration),
+          maxZoom: Math.max(zoomFor(p), 15),
+        });
+      else
+        globe.current?.flyTo(p.lat, p.lng, {
+          zoom: zoomFor(p),
+          ms: ms(duration),
+        });
     },
     [ms],
   );
   const activePin = pins.find((p) => p.id === activeId) ?? null;
   const storyOn = phase !== "off";
-  const info = PERSON_INFO[person];
+  const info = personInfo(personDTO ?? { name: "", color: "blue" });
+  const pinCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const p of allPins) c[p.personId] = (c[p.personId] ?? 0) + 1;
+    return c;
+  }, [allPins]);
 
   // ---------- panel switching ----------
   const switchPerson = useCallback(
-    (p: Person) => {
+    (p: string) => {
       if (p === person) return;
       setPerson(p);
       setActiveId(null);
       setPlacing(false);
       window.history.replaceState(null, "", `/globe?person=${p}`);
-      const first = allPins.filter((x) => x.person === p).sort(byTimeline)[0];
-      if (first) globe.current?.flyTo(first.lat, first.lng, { zoom: GLOBE_ZOOM, ms: ms(SWITCH_MS) });
+      const first = allPins.filter((x) => x.personId === p).sort(byTimeline)[0];
+      if (first)
+        globe.current?.flyTo(first.lat, first.lng, {
+          zoom: GLOBE_ZOOM,
+          ms: ms(SWITCH_MS),
+        });
     },
     [person, allPins, ms],
   );
@@ -106,9 +145,15 @@ export function GlobeExperience({
   // ---------- editor: add, edit, move, delete ----------
   const onGlobeClick = useCallback(
     (lat: number, lng: number) => {
-      if (!isEditor || !placing || storyOn) return;
+      if (!isEditor || !placing || storyOn || !person) return;
       setPlacing(false);
-      setFormTarget({ mode: "create", person, lat, lng, detail: detailForZoom(globe.current?.getZoom() ?? GLOBE_ZOOM) });
+      setFormTarget({
+        mode: "create",
+        personId: person,
+        lat,
+        lng,
+        detail: detailForZoom(globe.current?.getZoom() ?? GLOBE_ZOOM),
+      });
     },
     [isEditor, placing, storyOn, person],
   );
@@ -122,9 +167,9 @@ export function GlobeExperience({
         .catch(() => {});
       setFormTarget(null);
       setPreview(null);
-      if (pin.person !== person) {
-        setPerson(pin.person);
-        window.history.replaceState(null, "", `/globe?person=${pin.person}`);
+      if (pin.personId !== person) {
+        setPerson(pin.personId);
+        window.history.replaceState(null, "", `/globe?person=${pin.personId}`);
       }
       setActiveId(pin.id);
       flyToPin(pin, CLICK_MS);
@@ -140,7 +185,8 @@ export function GlobeExperience({
         await api(`/api/pins/${id}`, { method: "PATCH", json: { lat, lng } });
         toast.success("Saved");
       } catch (err) {
-        if (before) setAllPins((ps) => ps.map((p) => (p.id === id ? before : p)));
+        if (before)
+          setAllPins((ps) => ps.map((p) => (p.id === id ? before : p)));
         toast.error((err as Error).message);
       }
     },
@@ -161,10 +207,18 @@ export function GlobeExperience({
       }
       const before = allPins;
       const pos = new Map(ids.map((id, i) => [id, i]));
-      setAllPins((ps) => ps.map((p) => (pos.has(p.id) ? { ...p, position: pos.get(p.id)! } : p)));
+      setAllPins((ps) =>
+        ps.map((p) => (pos.has(p.id) ? { ...p, position: pos.get(p.id)! } : p)),
+      );
       try {
-        const r = await api<{ pins: PinDTO[] }>("/api/pins/reorder", { method: "POST", json: { person, ids } });
-        setAllPins((ps) => [...ps.filter((p) => p.person !== person), ...r.pins]);
+        const r = await api<{ pins: PinDTO[] }>("/api/pins/reorder", {
+          method: "POST",
+          json: { personId: person, ids },
+        });
+        setAllPins((ps) => [
+          ...ps.filter((p) => p.personId !== person),
+          ...r.pins,
+        ]);
         toast.success("Order saved");
       } catch (err) {
         setAllPins(before);
@@ -193,7 +247,12 @@ export function GlobeExperience({
 
   const startMusic = useCallback(async () => {
     const { Howl } = await import("howler");
-    if (!music.current) music.current = new Howl({ src: ["/audio/story.mp3"], loop: true, volume: 0 });
+    if (!music.current)
+      music.current = new Howl({
+        src: ["/audio/story.mp3"],
+        loop: true,
+        volume: 0,
+      });
     const h = music.current;
     if (musicStop.current) clearTimeout(musicStop.current);
     if (!h.playing()) h.play();
@@ -232,7 +291,8 @@ export function GlobeExperience({
       const draw = animateArc && i > 0 && !reduced;
       setArcDrawMs(fly);
       setArcAnimating(draw);
-      if (draw) arcTimer.current = setTimeout(() => setArcAnimating(false), fly);
+      if (draw)
+        arcTimer.current = setTimeout(() => setArcAnimating(false), fly);
     },
     [pins, flyToPin, reduced],
   );
@@ -288,7 +348,11 @@ export function GlobeExperience({
   }, [storyOn, formTarget, confirmId]);
 
   const arcMode: ArcMode =
-    phase === "pin" ? { kind: "story", index: step, animate: arcAnimating } : phase === "end" ? { kind: "idle" } : { kind: "idle" };
+    phase === "pin"
+      ? { kind: "story", index: step, animate: arcAnimating }
+      : phase === "end"
+        ? { kind: "idle" }
+        : { kind: "idle" };
 
   // A new pin's marker follows the form (a place looked up there moves it).
   const draft =
@@ -311,15 +375,25 @@ export function GlobeExperience({
         livePreview.lng,
         livePreview.areaKind,
         livePreview.areaRadiusM,
-        livePreview.areaGeojson ? JSON.stringify(livePreview.areaGeojson).length : 0,
+        livePreview.areaGeojson
+          ? JSON.stringify(livePreview.areaGeojson).length
+          : 0,
       ].join("|")
     : null;
   useEffect(() => {
     const p = previewRef.current;
     if (!previewKey || !p) return;
     const b = areaBounds(p);
-    if (b) globe.current?.fitBounds(b, { ms: ms(CLICK_MS), maxZoom: Math.max(DETAIL_ZOOM[p.detail], 15) });
-    else globe.current?.flyTo(p.lat, p.lng, { zoom: DETAIL_ZOOM[p.detail], ms: ms(CLICK_MS) });
+    if (b)
+      globe.current?.fitBounds(b, {
+        ms: ms(CLICK_MS),
+        maxZoom: Math.max(DETAIL_ZOOM[p.detail], 15),
+      });
+    else
+      globe.current?.flyTo(p.lat, p.lng, {
+        zoom: DETAIL_ZOOM[p.detail],
+        ms: ms(CLICK_MS),
+      });
   }, [previewKey, ms]);
   const closeForm = useCallback(() => {
     setFormTarget(null);
@@ -327,7 +401,10 @@ export function GlobeExperience({
   }, []);
 
   return (
-    <main className="accent-transition flex h-full" style={personVars(person)}>
+    <main
+      className="accent-transition flex h-full"
+      style={colorVars(personDTO?.color ?? "blue")}
+    >
       {/* globe column (about 70%) */}
       <section className="relative min-w-0 flex-[7]" aria-label="Globe">
         <MapView
@@ -338,7 +415,14 @@ export function GlobeExperience({
           preview={formTarget ? preview : null}
           arcMode={arcMode}
           interactive={!storyOn}
-          autoRotate={!reduced && !storyOn && !activeId && !placing && !moving && !formTarget}
+          autoRotate={
+            !reduced &&
+            !storyOn &&
+            !activeId &&
+            !placing &&
+            !moving &&
+            !formTarget
+          }
           placing={placing}
           dragEnabled={isEditor && moving && !storyOn}
           arcDrawMs={arcDrawMs}
@@ -350,10 +434,27 @@ export function GlobeExperience({
 
         {/* top bar: toggle (center) and editor tools (left) */}
         <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-3 px-4">
-          <div className="pointer-events-auto">
-            <PersonToggle value={person} onChange={switchPerson} disabled={storyOn} />
+          <div className="pointer-events-auto flex items-center gap-2">
+            {people.length > 0 && (
+              <PersonToggle
+                people={people}
+                value={person}
+                onChange={switchPerson}
+                disabled={storyOn}
+              />
+            )}
+            {isEditor && !storyOn && (
+              <button
+                type="button"
+                onClick={() => setPanelsOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-paper px-4 py-2 font-extrabold shadow-sticker transition active:scale-95"
+              >
+                <PencilIcon size={16} />{" "}
+                {people.length ? "Edit panels" : "Add a panel"}
+              </button>
+            )}
           </div>
-          {isEditor && !storyOn && (
+          {isEditor && !storyOn && person && (
             <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
@@ -367,7 +468,13 @@ export function GlobeExperience({
                   placing ? "bg-accent-ink text-white" : "bg-paper"
                 }`}
               >
-                {placing ? "Click the map… (Esc to cancel)" : <><PlusIcon size={18} /> Add pin</>}
+                {placing ? (
+                  "Click the map… (Esc to cancel)"
+                ) : (
+                  <>
+                    <PlusIcon size={18} /> Add pin
+                  </>
+                )}
               </button>
               <button
                 type="button"
@@ -380,14 +487,21 @@ export function GlobeExperience({
                   moving ? "bg-accent-ink text-white" : "bg-paper"
                 }`}
               >
-                {moving ? "Done moving" : <><MoveIcon size={18} /> Move pins</>}
+                {moving ? (
+                  "Done moving"
+                ) : (
+                  <>
+                    <MoveIcon size={18} /> Move pins
+                  </>
+                )}
               </button>
               <PlaceSearch
                 onPick={(pl) => {
                   setPlacing(false);
+                  if (!person) return;
                   setFormTarget({
                     mode: "create",
-                    person,
+                    personId: person,
                     lat: pl.lat,
                     lng: pl.lng,
                     placeName: pl.label,
@@ -432,50 +546,111 @@ export function GlobeExperience({
         )}
 
         {/* pin card */}
-        <div className={`pointer-events-none absolute left-6 top-36 z-10 flex items-end ${storyOn ? "bottom-24" : "bottom-6"}`}>
+        <div
+          className={`pointer-events-none absolute left-6 top-36 z-10 flex items-end ${storyOn ? "bottom-24" : "bottom-6"}`}
+        >
           <AnimatePresence mode="wait">
             {activePin && phase !== "end" && (
               <PinCard
                 key={activePin.id}
                 pin={activePin}
                 onClose={storyOn ? undefined : () => setActiveId(null)}
-                onEdit={isEditor && !storyOn ? () => setFormTarget({ mode: "edit", pin: activePin }) : undefined}
-                onDelete={isEditor && !storyOn ? () => setConfirmId(activePin.id) : undefined}
+                onEdit={
+                  isEditor && !storyOn
+                    ? () => setFormTarget({ mode: "edit", pin: activePin })
+                    : undefined
+                }
+                onDelete={
+                  isEditor && !storyOn
+                    ? () => setConfirmId(activePin.id)
+                    : undefined
+                }
               />
             )}
           </AnimatePresence>
         </div>
 
-        <StoryOverlay
-          phase={phase}
-          person={person}
-          pins={pins}
-          index={step}
-          onBegin={begin}
-          onNext={next}
-          onBack={back}
-          onReplay={() => goToStep(0, false)}
-          onExit={exitStory}
-        />
+        {people.length === 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/3 z-10 text-center">
+            <p className="paper pointer-events-auto mx-auto inline-block rounded-sticker px-8 py-5 shadow-sticker">
+              <span className="block font-hand text-4xl">No panels yet</span>
+              <span className="mt-1 block text-ink-soft">
+                {isEditor
+                  ? "Use Add a panel to start someone’s story."
+                  : "Check back soon."}
+              </span>
+            </p>
+          </div>
+        )}
+
+        {personDTO && (
+          <StoryOverlay
+            phase={phase}
+            person={personDTO}
+            pins={pins}
+            index={step}
+            onBegin={begin}
+            onNext={next}
+            onBack={back}
+            onReplay={() => goToStep(0, false)}
+            onExit={exitStory}
+          />
+        )}
       </section>
 
       {/* timeline column (about 30%) */}
       <div className="min-w-[300px] flex-[3] py-3">
-        <Timeline
-          person={person}
-          pins={pins}
-          activeId={activeId}
-          isEditor={isEditor}
-          onSelect={(id) => (storyOn ? goToStep(pins.findIndex((p) => p.id === id), false) : focusPin(id))}
-          onPlay={playStory}
-          onReorder={isEditor ? reorder : undefined}
-          storyActive={storyOn}
-        />
+        {personDTO && (
+          <Timeline
+            person={personDTO}
+            pins={pins}
+            activeId={activeId}
+            isEditor={isEditor}
+            onSelect={(id) =>
+              storyOn
+                ? goToStep(
+                    pins.findIndex((p) => p.id === id),
+                    false,
+                  )
+                : focusPin(id)
+            }
+            onPlay={playStory}
+            onReorder={isEditor ? reorder : undefined}
+            storyActive={storyOn}
+          />
+        )}
       </div>
 
       {isEditor && (
         <>
-          <PinForm target={formTarget} onClose={closeForm} onSaved={onSaved} onPreview={setPreview} />
+          <PanelsEditor
+            open={panelsOpen}
+            onClose={() => setPanelsOpen(false)}
+            people={people}
+            pinCounts={pinCounts}
+            onPeopleChange={setPeople}
+            onDeleted={(id) => {
+              setPeople((ps) => ps.filter((p) => p.id !== id));
+              setAllPins((ps) => ps.filter((p) => p.personId !== id));
+              if (id === person) {
+                setActiveId(null);
+                const rest = people.filter((p) => p.id !== id);
+                setPerson(rest[0]?.id ?? null);
+                window.history.replaceState(
+                  null,
+                  "",
+                  rest[0] ? `/globe?person=${rest[0].id}` : "/globe",
+                );
+              }
+            }}
+          />
+          <PinForm
+            people={people}
+            target={formTarget}
+            onClose={closeForm}
+            onSaved={onSaved}
+            onPreview={setPreview}
+          />
           <ConfirmDialog
             open={Boolean(confirmId)}
             message="Delete this pin and its photos?"

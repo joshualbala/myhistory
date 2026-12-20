@@ -2,7 +2,7 @@
 
 A private, password-protected site that tells my family's migration story:
 
-- **Globe** (`/globe`): a map that is a 3D globe when zoomed out and a street map when zoomed in, with pins for Mom, Dad and Me, a date-ordered timeline, and **Play story**, which flies from pin to pin.
+- **Globe** (`/globe`): a map that is a 3D globe when zoomed out and a street map when zoomed in, with one panel per person (it starts with Mom, Dad and Me; the editor can add, rename, recolor, reorder and remove them), a date-ordered timeline, and **Play story**, which flies from pin to pin.
 - **Diary** (`/diary`): my writing as a page-flip book with paper sounds.
 
 There is one **editor** (with their own password), who can add, edit and delete everything. There is one **viewer** (the teacher), who uses a shared password and can only look. Every page, photo and API route needs a login.
@@ -64,7 +64,8 @@ Run it twice: once for the editor password, once for the teacher's password.
 
 - **Sign in**: there is one password box. The editor password signs in as the editor, and the teacher (viewer) password signs in read-only. Errors always say only "Wrong password", and 5 failed attempts from one IP lock it for 1 minute. Sessions last 7 days.
 - **Home**: the editor can change the title and intro with **Edit intro**.
-- **Globe**: pick Mom / Dad / Me (the link keeps the choice, e.g. `/globe?person=dad`). As the editor:
+- **Globe**: pick a person with the switch at the top (the link keeps the choice; old links like `/globe?person=dad` still work by name). As the editor:
+  - **Edit panels** (next to the switch): rename a panel, pick its color, drag to reorder the switch, add a new person, or **Remove** one. Removing a panel deletes its pins and their photos, after a confirmation that says how many. Titles follow the name ("Lola’s Journey"; a panel called "Me" becomes "My Journey").
   - **Add pin**, then click the map, or **search an address or place** and pick a result: a street address, neighborhood, city, state or country. Zoom in first to place a pin on an exact street by clicking. In the pin form, **Find a different place** looks up a new location for a pin.
   - **When?** Only the year is required; month and day are optional. Choose **One date**, a **Date range** (from – to, each at any precision), or **Still going** (shown as "2015 – present"). The timeline and pin card show the range and how long it lasted.
   - **How close should the map zoom?** Country, State / region, City, Neighborhood or Exact address. Clicking a pin, its timeline row, or reaching it in Play story zooms to that level. Search picks a sensible level for you.
@@ -104,7 +105,7 @@ scripts/hash-password.ts      prints bcrypt hashes
 scripts/assets/               scripts that generated the background and audio
 ```
 
-Data model: `pins` (with extra `end_year`, `end_month`, `end_day` and `ongoing` for date ranges, `position` for the timeline order, and `detail`, `area_kind`, `area_radius_m` and `area_geojson` for the zoom level and highlighted area), `photos` (with an extra `thumb_path` for the small thumbnail), `diary_entries`, `site_settings` (one row). Timelines follow `position`, which starts in date order (year, then month, then day; a missing month or day sorts first within its year) and can be adjusted by hand where dates overlap.
+Data model: `people` (the panels: name, color, order), `pins` (each belongs to a person; with extra `end_year`, `end_month`, `end_day` and `ongoing` for date ranges, `position` for the timeline order, and `detail`, `area_kind`, `area_radius_m` and `area_geojson` for the zoom level and highlighted area), `photos` (with an extra `thumb_path` for the small thumbnail), `diary_entries`, `site_settings` (one row). Timelines follow `position`, which starts in date order (year, then month, then day; a missing month or day sorts first within its year) and can be adjusted by hand where dates overlap.
 
 ## 7. Assets, sources and licenses
 

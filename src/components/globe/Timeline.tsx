@@ -14,7 +14,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDuration, formatPinRange, pinsOverlap } from "@/lib/dates";
-import { PERSON_INFO, type Person } from "@/lib/people";
+import { personInfo, type PersonDTO } from "@/lib/people";
 import { photoUrl, pinHeading, type PinDTO } from "@/lib/types";
 import { PlayIcon } from "../ui/Icons";
 
@@ -28,7 +28,7 @@ export function Timeline({
   onReorder,
   storyActive,
 }: {
-  person: Person;
+  person: PersonDTO;
   pins: PinDTO[];
   activeId: string | null;
   isEditor: boolean;
@@ -40,8 +40,8 @@ export function Timeline({
 }) {
   const listRef = useRef<HTMLOListElement>(null);
   const reduced = useReducedMotion();
-  const [reorderingFor, setReorderingFor] = useState<Person | null>(null);
-  const reordering = reorderingFor === person && Boolean(onReorder) && !storyActive;
+  const [reorderingFor, setReorderingFor] = useState<string | null>(null);
+  const reordering = reorderingFor === person.id && Boolean(onReorder) && !storyActive;
 
   // Only pins whose dates could overlap another pin's can change places.
   const movable = useMemo(() => {
@@ -73,7 +73,7 @@ export function Timeline({
     row?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   }, [activeId, reduced]);
 
-  const info = PERSON_INFO[person];
+  const info = personInfo(person);
 
   return (
     <aside aria-label={`${info.possessive} timeline`} className="paper flex h-full flex-col overflow-hidden rounded-l-sticker shadow-sticker">
@@ -102,7 +102,7 @@ export function Timeline({
             <button
               type="button"
               aria-pressed={reordering}
-              onClick={() => setReorderingFor(reordering ? null : person)}
+              onClick={() => setReorderingFor(reordering ? null : person.id)}
               className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-extrabold shadow-soft transition active:scale-95 ${
                 reordering ? "bg-accent-ink text-white" : "bg-paper"
               }`}
@@ -115,7 +115,7 @@ export function Timeline({
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
-          key={person}
+          key={person.id}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

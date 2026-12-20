@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { pins } from "@/db/schema";
 import { guard, jsonError } from "@/lib/auth";
-import { compactPositions, getPin, getPinRow, photoPathsForPin, placePinByDate, reorderPhotos } from "@/lib/data";
+import { compactPositions, getPerson, getPin, getPinRow, photoPathsForPin, placePinByDate, reorderPhotos } from "@/lib/data";
 import { validatePinDates } from "@/lib/dates";
 import { removeFiles } from "@/lib/storage";
 import { firstIssue, normalizeArea, pinUpdateSchema } from "@/lib/validation";
@@ -47,7 +47,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/pins/[id]">) {
     if (err) return jsonError(400, err);
   }
   const startMoved = (["year", "month", "day"] as const).some((k) => fields[k] !== undefined && fields[k] !== existing[k]);
-  const personMoved = fields.person !== undefined && fields.person !== existing.person;
+  const personMoved = fields.personId !== undefined && fields.personId !== existing.personId;
+  if (personMoved && !(await getPerson(fields.personId!))) return jsonError(400, "That panel no longer exists");
 
   const updates: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
   if (["areaKind", "areaRadiusM", "areaGeojson"].some((k) => k in updates)) {
@@ -65,7 +66,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/pins/[id]">) {
   }
   // A new start date (or a new person) puts the pin back in date order.
   if (startMoved || personMoved) await placePinByDate(id);
-  if (personMoved) await compactPositions(existing.person);
+  if (personMoved) await compactPositions(existing.personId);
   if (photoOrder?.length) await reorderPhotos(id, photoOrder);
   return Response.json({ pin: await getPin(id) });
 }
@@ -79,7 +80,7 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/pins/[id]">) 
   const files = await photoPathsForPin(id);
   // Photo rows go with the pin (ON DELETE CASCADE); then the stored files are removed.
   await getDb().delete(pins).where(eq(pins.id, id));
-  await compactPositions(existing.person);
+  await compactPositions(existing.personId);
   try {
     await removeFiles(files);
   } catch (e) {

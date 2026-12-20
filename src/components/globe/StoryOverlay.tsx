@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { formatOverallRange } from "@/lib/dates";
-import { PERSON_INFO, type Person } from "@/lib/people";
+import { personInfo, type PersonDTO } from "@/lib/people";
 import type { PinDTO } from "@/lib/types";
 import { MuteButton } from "../providers/Sound";
 
@@ -21,7 +21,7 @@ export function StoryOverlay({
   onExit,
 }: {
   phase: StoryPhase;
-  person: Person;
+  person: PersonDTO;
   pins: PinDTO[];
   index: number;
   onBegin: () => void;
@@ -30,7 +30,7 @@ export function StoryOverlay({
   onReplay: () => void;
   onExit: () => void;
 }) {
-  const info = PERSON_INFO[person];
+  const info = personInfo(person);
   const range = formatOverallRange(pins);
 
   return (

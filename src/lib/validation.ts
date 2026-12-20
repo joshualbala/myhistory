@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PEOPLE } from "./people";
+import { COLOR_KEYS } from "./people";
 import { validatePinDates } from "./dates";
 import { AREA_KINDS, DETAILS, isPolygonal } from "./geo";
 
@@ -20,7 +20,7 @@ const optInt = z
   .transform((v) => (v === "" || v === null || v === undefined ? null : Number(v)));
 
 const pinFields = {
-  person: z.enum(PEOPLE),
+  personId: z.uuid("Pick whose pin this is"),
   year: z
     .union([z.number(), z.string()])
     .nullish()
@@ -99,7 +99,11 @@ export const diaryUpdateSchema = z.object({
 
 export const reorderSchema = z.object({ ids: z.array(z.uuid()).min(1).max(1000) });
 
-export const pinReorderSchema = z.object({ person: z.enum(PEOPLE), ids: z.array(z.uuid()).min(1).max(1000) });
+export const pinReorderSchema = z.object({ personId: z.uuid(), ids: z.array(z.uuid()).min(1).max(1000) });
+
+const personName = z.string().trim().min(1, "Name is required").max(40, "Keep the name under 40 characters");
+export const personCreateSchema = z.object({ name: personName, color: z.enum(COLOR_KEYS, "Pick one of the colors") });
+export const personUpdateSchema = personCreateSchema.partial();
 
 export const settingsSchema = z
   .object({

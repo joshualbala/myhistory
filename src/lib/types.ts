@@ -1,12 +1,12 @@
 import type { AreaKind, Detail, Polygonal } from "./geo";
-import type { Person } from "./people";
+
 
 /** Client-safe shapes. Photos carry ids only: images load through /api/photos/[id]. */
 export type PhotoDTO = { id: string; alt: string | null; position: number; hasThumb: boolean };
 
 export type PinDTO = {
   id: string;
-  person: Person;
+  personId: string;
   year: number;
   month: number | null;
   day: number | null;

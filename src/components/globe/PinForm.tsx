@@ -30,7 +30,7 @@ import {
   type Detail,
   type Polygonal,
 } from "@/lib/geo";
-import { PEOPLE, PERSON_INFO, type Person } from "@/lib/people";
+import { personInfo, type PersonDTO } from "@/lib/people";
 import { photoUrl, type PhotoDTO, type PinDTO } from "@/lib/types";
 import { useToast } from "../providers/Toast";
 import { Button } from "../ui/Button";
@@ -40,7 +40,7 @@ import { PlaceSearch, loadOutline, type Place } from "./PlaceSearch";
 export type PinFormTarget =
   | {
       mode: "create";
-      person: Person;
+      personId: string;
       lat: number;
       lng: number;
       placeName?: string;
@@ -88,11 +88,13 @@ const input =
   "h-11 w-full rounded-2xl border-2 border-line bg-white px-3.5 py-2 font-normal outline-none focus:border-accent";
 
 export function PinForm({
+  people,
   target,
   onClose,
   onSaved,
   onPreview,
 }: {
+  people: PersonDTO[];
   target: PinFormTarget | null;
   onClose: () => void;
   onSaved: (pin: PinDTO, created: boolean) => void;
@@ -112,6 +114,7 @@ export function PinForm({
               ? target.pin.id
               : `${target.lat},${target.lng}`
           }
+          people={people}
           target={target}
           onClose={onClose}
           onSaved={onSaved}
@@ -123,11 +126,13 @@ export function PinForm({
 }
 
 function PinFormBody({
+  people,
   target,
   onClose,
   onSaved,
   onPreview,
 }: {
+  people: PersonDTO[];
   target: PinFormTarget;
   onClose: () => void;
   onSaved: (pin: PinDTO, created: boolean) => void;
@@ -135,8 +140,8 @@ function PinFormBody({
 }) {
   const toast = useToast();
   const editing = target.mode === "edit" ? target.pin : null;
-  const [person, setPerson] = useState<Person>(
-    editing?.person ?? (target.mode === "create" ? target.person : "me"),
+  const [person, setPerson] = useState<string>(
+    editing?.personId ?? (target.mode === "create" ? target.personId : (people[0]?.id ?? "")),
   );
   const [year, setYear] = useState(editing ? String(editing.year) : "");
   const [month, setMonth] = useState(
@@ -323,7 +328,7 @@ function PinFormBody({
       return;
     }
     const fields = {
-      person,
+      personId: person,
       ...dates,
       year: Number(year),
       title,
@@ -432,15 +437,18 @@ function PinFormBody({
     <form onSubmit={save} className="flex flex-col gap-5" noValidate>
       <fieldset>
         <legend className="mb-2 font-bold">Whose pin?</legend>
-        <div className="flex gap-2">
-          {PEOPLE.map((p) => (
+        <div className="flex flex-wrap gap-2">
+          {people.map((pp) => {
+            const info = personInfo(pp);
+            const p = pp.id;
+            return (
             <label
               key={p}
               className="cursor-pointer rounded-full border-2 px-4 py-1.5 font-extrabold transition has-[:checked]:text-white has-[:focus-visible]:ring-2"
               style={{
-                borderColor: PERSON_INFO[p].main,
-                background: person === p ? PERSON_INFO[p].ink : "transparent",
-                color: person === p ? "#fff" : PERSON_INFO[p].ink,
+                borderColor: info.main,
+                background: person === p ? info.ink : "transparent",
+                color: person === p ? "#fff" : info.ink,
               }}
             >
               <input
@@ -451,9 +459,10 @@ function PinFormBody({
                 onChange={() => setPerson(p)}
                 className="sr-only"
               />
-              {PERSON_INFO[p].label}
+              {info.label}
             </label>
-          ))}
+            );
+          })}
         </div>
       </fieldset>
 

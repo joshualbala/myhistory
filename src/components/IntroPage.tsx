@@ -11,7 +11,21 @@ import { Button } from "./ui/Button";
 import { BookIcon, GlobeIcon, PencilIcon } from "./ui/Icons";
 import { Sheet } from "./ui/Sheet";
 
-export function IntroPage({ settings, isEditor }: { settings: SiteSettingsDTO; isEditor: boolean }) {
+/** "Mom, Dad and Me" */
+function listNames(names: string[]) {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+export function IntroPage({
+  settings,
+  isEditor,
+  peopleNames,
+}: {
+  settings: SiteSettingsDTO;
+  isEditor: boolean;
+  peopleNames: string[];
+}) {
   const [editing, setEditing] = useState(false);
 
   return (
@@ -28,7 +42,7 @@ export function IntroPage({ settings, isEditor }: { settings: SiteSettingsDTO; i
         </p>
 
         <div className="mt-10 flex flex-wrap justify-center gap-6">
-          <BigLink href="/globe" label="Globe" hint="Follow Mom, Dad and me around the world" color="bg-me" icon={<GlobeIcon size={30} />} />
+          <BigLink href="/globe" label="Globe" hint={peopleNames.length && peopleNames.length <= 4 ? `Follow ${listNames(peopleNames)} around the world` : "Follow our family around the world"} color="bg-me" icon={<GlobeIcon size={30} />} />
           {(settings.diaryVisible || isEditor) && (
             <BigLink
               href="/diary"

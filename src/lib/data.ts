@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { diaryEntries, photos, pins, siteSettings, type PhotoRow, type PinRow } from "@/db/schema";
+import { diaryEntries, people, photos, pins, siteSettings, type PhotoRow, type PinRow } from "@/db/schema";
 import { comparePinDates } from "./dates";
 import { isPolygonal } from "./geo";
-import type { Person } from "./people";
+import { isColorKey, type PersonDTO } from "./people";
 import type { Role } from "./session";
 import type { DiaryEntryDTO, PhotoDTO, PinDTO, SiteSettingsDTO } from "./types";
 
@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS: SiteSettingsDTO = {
 
 /** Timeline order: the stored position, then date as a tie-breaker. */
 const pinOrder = [
-  asc(pins.person),
+  asc(pins.personId),
   asc(pins.position),
   asc(pins.year),
   sql`${pins.month} asc nulls first`,
@@ -31,7 +31,7 @@ function toPhotoDTO(p: PhotoRow): PhotoDTO {
 function toPinDTO(p: PinRow, ph: PhotoRow[]): PinDTO {
   return {
     id: p.id,
-    person: p.person,
+    personId: p.personId,
     year: p.year,
     month: p.month,
     day: p.day,
@@ -57,12 +57,12 @@ function toPinDTO(p: PinRow, ph: PhotoRow[]): PinDTO {
   };
 }
 
-export async function listPins(person?: Person): Promise<PinDTO[]> {
+export async function listPins(personId?: string): Promise<PinDTO[]> {
   const db = getDb();
   const rows = await db
     .select()
     .from(pins)
-    .where(person ? eq(pins.person, person) : undefined)
+    .where(personId ? eq(pins.personId, personId) : undefined)
     .orderBy(...pinOrder);
   if (!rows.length) return [];
   const ph = await db
@@ -92,7 +92,7 @@ export async function placePinByDate(id: string) {
   const db = getDb();
   const [me] = await db.select().from(pins).where(eq(pins.id, id));
   if (!me) return;
-  const others = (await db.select().from(pins).where(eq(pins.person, me.person)).orderBy(...pinOrder)).filter((p) => p.id !== id);
+  const others = (await db.select().from(pins).where(eq(pins.personId, me.personId)).orderBy(...pinOrder)).filter((p) => p.id !== id);
   let at = 0;
   others.forEach((p, i) => {
     if (comparePinDates(p, me) <= 0) at = i + 1;
@@ -103,8 +103,8 @@ export async function placePinByDate(id: string) {
 }
 
 /** Renumbers a person's timeline after a pin leaves it (deleted or moved to someone else). */
-export async function compactPositions(person: Person) {
-  const rows = await getDb().select({ id: pins.id }).from(pins).where(eq(pins.person, person)).orderBy(...pinOrder);
+export async function compactPositions(personId: string) {
+  const rows = await getDb().select({ id: pins.id }).from(pins).where(eq(pins.personId, personId)).orderBy(...pinOrder);
   await setPinPositions(rows.map((r) => r.id));
 }
 
@@ -208,4 +208,70 @@ export async function saveSettings(changes: Partial<SiteSettingsDTO>): Promise<S
 /** True when the diary is switched off for this role (only the editor sees a hidden diary). */
 export async function diaryHiddenFor(role: Role) {
   return role !== "editor" && !(await getSettings()).diaryVisible;
+}
+
+// ---------- people (the globe's panels) ----------
+
+function toPersonDTO(r: typeof people.$inferSelect): PersonDTO {
+  return { id: r.id, name: r.name, color: isColorKey(r.color) ? r.color : "blue", position: r.position };
+}
+
+export async function listPeople(): Promise<PersonDTO[]> {
+  const rows = await getDb().select().from(people).orderBy(asc(people.position), asc(people.createdAt));
+  return rows.map(toPersonDTO);
+}
+
+export async function getPerson(id: string): Promise<PersonDTO | null> {
+  const [r] = await getDb().select().from(people).where(eq(people.id, id));
+  return r ? toPersonDTO(r) : null;
+}
+
+export async function createPerson(p: { name: string; color: string }): Promise<PersonDTO> {
+  const [{ n }] = await getDb()
+    .select({ n: sql<number>`coalesce(max(${people.position}) + 1, 0)::int` })
+    .from(people);
+  const [r] = await getDb()
+    .insert(people)
+    .values({ ...p, position: n })
+    .returning();
+  return toPersonDTO(r);
+}
+
+export async function updatePerson(id: string, changes: { name?: string; color?: string }) {
+  if (Object.keys(changes).length) await getDb().update(people).set(changes).where(eq(people.id, id));
+  return getPerson(id);
+}
+
+/** Photo files of every pin in a panel (to remove from storage when the panel goes). */
+export async function photoPathsForPerson(personId: string): Promise<string[]> {
+  const rows = await getDb()
+    .select({ blobPath: photos.blobPath, thumbPath: photos.thumbPath })
+    .from(photos)
+    .innerJoin(pins, eq(photos.pinId, pins.id))
+    .where(eq(pins.personId, personId));
+  return rows.flatMap((r) => [r.blobPath, r.thumbPath].filter((x): x is string => Boolean(x)));
+}
+
+export async function countPins(personId: string): Promise<number> {
+  const [{ n }] = await getDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(pins)
+    .where(eq(pins.personId, personId));
+  return n;
+}
+
+/** Deletes a panel; its pins and their photo rows go with it (ON DELETE CASCADE). */
+export async function deletePerson(id: string) {
+  await getDb().delete(people).where(eq(people.id, id));
+}
+
+export async function reorderPeople(ids: string[]) {
+  const cases = sql.join(
+    ids.map((id, i) => sql`when ${id}::uuid then ${i}::int`),
+    sql` `,
+  );
+  await getDb()
+    .update(people)
+    .set({ position: sql`case ${people.id} ${cases} else ${people.position} end` })
+    .where(inArray(people.id, ids));
 }

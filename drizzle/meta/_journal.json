@@ -36,6 +36,20 @@
       "when": 1797784996095,
       "tag": "0004_diary_visible",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797788690526,
+      "tag": "0005_people_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797788696517,
+      "tag": "0006_pins_person_id",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@ import { pinHeading } from "@/lib/types";
 import { pinReorderSchema } from "@/lib/validation";
 
 /**
- * Body: { person, ids } with all of that person's pins in the new timeline order.
+ * Body: { personId, ids } with all of that person's pins in the new timeline order.
  * Pins may only trade places when their dates could overlap.
  */
 export async function POST(req: Request) {
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   if (auth instanceof Response) return auth;
   const parsed = pinReorderSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return jsonError(400, "Invalid order");
-  const { person, ids } = parsed.data;
+  const { personId: person, ids } = parsed.data;
 
   const current = await listPins(person);
   const byId = new Map(current.map((p) => [p.id, p]));
