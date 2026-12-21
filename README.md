@@ -114,13 +114,13 @@ Data model: `people` (the panels: name, color, order), `pins` (each belongs to a
 | Map tiles and style (loaded at runtime) | [OpenFreeMap](https://openfreemap.org) "positron" style, recolored in `src/components/map/style.ts`; data © OpenStreetMap contributors, © OpenMapTiles | Free, no account; ODbL data, attribution shown on the map |
 | Place search | OpenStreetMap Nominatim, through `/api/geocode` (1 request per second, cached) | Nominatim usage policy; ODbL data |
 | `public/textures/watercolor.webp` | Watercolor page background painted by `scripts/assets/watercolor.mjs` (SVG noise filters) | Original work, no third-party rights |
-| `public/audio/story.mp3` | Original music-box loop synthesized by `scripts/assets/audio.mjs` for this project | Original work, no third-party rights (free to use) |
+| `public/audio/story.mp3` | Original slow felt-piano piece with a soft pad and reverb (a 60-second loop), synthesized by `scripts/assets/audio.mjs` for this project | Original work, no third-party rights (free to use) |
 | `public/audio/page-1.mp3` … `page-3.mp3` | Paper-flip sounds synthesized by the same script | Original work, no third-party rights |
 | Fonts (Nunito, Caveat, Lora) | Google Fonts via `next/font` | SIL Open Font License 1.1 |
 
 To use different music, replace `public/audio/story.mp3` with any royalty-free loop (for example from Pixabay Music or another CC0 source) and record its source and license in this table. To change the map colors, edit `MAP_COLORS` in `src/components/map/style.ts`.
 
-To regenerate the assets: `npm i --no-save sharp`, then run `node scripts/assets/watercolor.mjs public/textures/watercolor.webp` and `node scripts/assets/audio.mjs <dir>` (this writes WAV files; convert them with `lame -V 4 x.wav x.mp3`).
+To regenerate the assets: `npm i --no-save sharp`, then run `node scripts/assets/watercolor.mjs public/textures/watercolor.webp` and `node scripts/assets/audio.mjs <dir>` (this writes WAV files; convert them with `ffmpeg -i x.wav -q:a 5 x.mp3`).
 
 ## 8. Scripts
 

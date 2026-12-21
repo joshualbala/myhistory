@@ -260,15 +260,15 @@ export function GlobeExperience({
     const h = music.current;
     if (musicStop.current) clearTimeout(musicStop.current);
     if (!h.playing()) h.play();
-    h.fade(h.volume(), 0.3, 1500);
+    h.fade(h.volume(), 0.3, 3000);
   }, []);
 
   const stopMusic = useCallback(() => {
     const h = music.current;
     if (!h) return;
-    h.fade(h.volume(), 0, 800);
+    h.fade(h.volume(), 0, 1500);
     if (musicStop.current) clearTimeout(musicStop.current);
-    musicStop.current = setTimeout(() => h.stop(), 850);
+    musicStop.current = setTimeout(() => h.stop(), 1600);
   }, []);
 
   useEffect(
